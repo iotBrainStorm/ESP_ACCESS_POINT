@@ -657,6 +657,8 @@
         overflow: hidden;
         display: flex;
         flex-direction: column;
+        min-width: 0;
+        min-height: 0;
       }
 
       .canvas-hud-top {
@@ -692,9 +694,12 @@
         flex: 1;
         width: 100%;
         height: 100%;
+        min-width: 0;
+        min-height: 0;
         overflow: auto;
-        display: grid;
-        place-items: center;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        display: flex;
         padding: 36px;
         cursor: crosshair;
       }
@@ -747,7 +752,15 @@
         border-radius: 8px;
         box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
         transition: box-shadow 0.25s ease;
+        margin: auto;
+        flex-shrink: 0;
         touch-action: none;
+      }
+
+      /* Allow smooth 2D finger scrolling on the map during Live/Simulation mode */
+      body.live-map-mode svg#floorSvg,
+      .workspace.sim-active svg#floorSvg {
+        touch-action: pan-x pan-y;
       }
 
       /* SVG Shape Styling */
@@ -1019,6 +1032,13 @@
         display: none !important;
       }
 
+      body.sim-mode #topLockBtn,
+      body.sim-mode #topGroupBtn,
+      body.live-map-mode #topLockBtn,
+      body.live-map-mode #topGroupBtn {
+        display: none !important;
+      }
+
       body.live-map-mode .workspace {
         grid-template-columns: 1fr !important;
       }
@@ -1100,6 +1120,10 @@
         body.live-map-mode {
           height: 100dvh;
           overflow: hidden;
+          .canvas-hud-top,
+          body.live-map-mode .canvas-hud-top {
+            justify-content: center;
+          }
         }
         body.live-map-mode .topbar-left {
           width: 100%;
@@ -3428,6 +3452,7 @@
       let eraseBrushH = 40;
       let showDimensions = true;
       let zoomLevel = 1;
+      let lastFitZoom = 1;
 
       // Pointer / Dragging State
       let dragState = null;
@@ -4689,6 +4714,7 @@
         document
           .getElementById("workspace")
           .classList.toggle("sim-active", mode === "sim");
+        document.body.classList.toggle("sim-mode", mode === "sim");
         document.getElementById("svgGridBg").style.opacity =
           mode === "sim" ? "0.25" : "1";
 
@@ -6187,6 +6213,133 @@
             updateInspector();
           }
         });
+
+        setupMobileDoubleTapZoom();
+      }
+
+      function setupMobileDoubleTapZoom() {
+        const vp = document.getElementById("canvasViewport");
+        if (!vp) return;
+
+        let lastTapTime = 0;
+        let lastTapX = 0;
+        let lastTapY = 0;
+        let startX = 0;
+        let startY = 0;
+        let moved = false;
+
+        vp.addEventListener(
+          "touchstart",
+          (e) => {
+            if (e.touches.length !== 1) {
+              moved = true;
+              lastTapTime = 0;
+              return;
+            }
+            moved = false;
+            startX = e.touches[0].clientX;
+            startY = e.touches[0].clientY;
+          },
+          { passive: true },
+        );
+
+        vp.addEventListener(
+          "touchmove",
+          (e) => {
+            if (e.touches.length !== 1) {
+              moved = true;
+              return;
+            }
+            if (
+              Math.hypot(
+                e.touches[0].clientX - startX,
+                e.touches[0].clientY - startY,
+              ) > 15
+            ) {
+              moved = true;
+            }
+          },
+          { passive: true },
+        );
+
+        vp.addEventListener(
+          "touchend",
+          (e) => {
+            // Mobile / touch devices only
+            const isMobile =
+              window.innerWidth <= 820 ||
+              window.matchMedia("(pointer: coarse)").matches;
+            if (!isMobile || moved || e.changedTouches.length !== 1) return;
+
+            // Do not zoom when tapping interactive switches, floor buttons, or HUD buttons
+            if (
+              e.target.closest?.(
+                ".svg-shape-group.is-clickable, .floor-nav-btn, button, .hud-pill",
+              )
+            ) {
+              lastTapTime = 0;
+              return;
+            }
+
+            const touch = e.changedTouches[0];
+            const now = Date.now();
+            const gap = now - lastTapTime;
+            const dist = Math.hypot(
+              touch.clientX - lastTapX,
+              touch.clientY - lastTapY,
+            );
+
+            if (gap > 0 && gap < 300 && dist < 40) {
+              e.preventDefault();
+              lastTapTime = 0;
+
+              // Already zoomed in -> zoom out to fit screen
+              if (zoomLevel > lastFitZoom + 0.15) {
+                fitMapToViewport();
+                return;
+              }
+
+              // Zoom in centered on the exact spot tapped
+              const svgRect = svgEl.getBoundingClientRect();
+              const vpRect = vp.getBoundingClientRect();
+              const relX = Math.max(
+                0,
+                Math.min(1, (touch.clientX - svgRect.left) / svgRect.width),
+              );
+              const relY = Math.max(
+                0,
+                Math.min(1, (touch.clientY - svgRect.top) / svgRect.height),
+              );
+
+              zoomLevel = Math.min(
+                2.5,
+                +Math.max(lastFitZoom * 2.2, lastFitZoom + 0.6).toFixed(2),
+              );
+              applyZoom();
+
+              const newRect = svgEl.getBoundingClientRect();
+              vp.scrollLeft = Math.max(
+                0,
+                vp.scrollLeft +
+                  (newRect.left - vpRect.left) +
+                  relX * newRect.width -
+                  (touch.clientX - vpRect.left),
+              );
+              vp.scrollTop = Math.max(
+                0,
+                vp.scrollTop +
+                  (newRect.top - vpRect.top) +
+                  relY * newRect.height -
+                  (touch.clientY - vpRect.top),
+              );
+            } else {
+              lastTapTime = now;
+              lastTapX = touch.clientX;
+              lastTapY = touch.clientY;
+            }
+          },
+          { passive: false },
+        );
       }
 
       function copySelectedShapes() {
@@ -7845,7 +7998,10 @@
           1.25,
         );
         zoomLevel = Math.max(0.25, +scale.toFixed(2));
+        lastFitZoom = zoomLevel;
         applyZoom();
+        vp.scrollLeft = 0;
+        vp.scrollTop = 0;
       }
 
       function openLiveBuildingModal() {
