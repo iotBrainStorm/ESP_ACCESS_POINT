@@ -1117,19 +1117,35 @@
       }
 
       @media (max-width: 820px) {
+        .canvas-hud-top,
+        body.live-map-mode .canvas-hud-top {
+          justify-content: center;
+        }
         body.live-map-mode {
           height: 100dvh;
           overflow: hidden;
-          .canvas-hud-top,
-          body.live-map-mode .canvas-hud-top {
-            justify-content: center;
-          }
         }
         body.live-map-mode .topbar-left {
           width: 100%;
         }
+        /* Fits on one row: Floor Tabs on LEFT, Live Actions on RIGHT */
         body.live-map-mode .live-floor-tabs {
+          margin: 0;
+          flex-shrink: 0;
+          max-width: 100%;
+        }
+        body.live-map-mode .topbar-right {
+          width: auto;
+          justify-content: flex-end;
+          flex-shrink: 0;
+        }
+        /* Too wide for one row: wrap into 2 rows, both CENTER aligned */
+        body.live-map-mode.live-topbar-wrapped .live-floor-tabs {
           margin: 0 auto;
+        }
+        body.live-map-mode.live-topbar-wrapped .topbar-right {
+          width: 100%;
+          justify-content: center;
         }
         body.live-map-mode .workspace {
           flex: 1;
@@ -4052,6 +4068,7 @@
                 switchBtn.style.display =
                   allLoadedDesigns.length > 1 ? "inline-flex" : "none";
               }
+              updateLiveTopbarLayout();
               fitMapToViewport();
             }
           }
@@ -4103,6 +4120,7 @@
               switchBtn.style.display =
                 allLoadedDesigns.length > 1 ? "inline-flex" : "none";
             }
+            updateLiveTopbarLayout();
           }
         }
 
@@ -7964,7 +7982,50 @@
 
         setAppMode("sim", true);
         renderLiveFloorTabs();
-        requestAnimationFrame(() => fitMapToViewport());
+        requestAnimationFrame(() => {
+          updateLiveTopbarLayout();
+          fitMapToViewport();
+        });
+      }
+
+      function updateLiveTopbarLayout() {
+        if (!isLiveMapMode) return;
+        if (window.innerWidth > 820) {
+          document.body.classList.remove("live-topbar-wrapped");
+          return;
+        }
+
+        const topbar = document.querySelector(".topbar");
+        const tabs = document.getElementById("liveFloorTabs");
+        const actions = document.querySelector(".topbar-right");
+        if (!topbar || !tabs || !actions) return;
+
+        const tbStyle = getComputedStyle(topbar);
+        const availW =
+          topbar.clientWidth -
+          parseFloat(tbStyle.paddingLeft) -
+          parseFloat(tbStyle.paddingRight);
+        const rowGap = parseFloat(tbStyle.columnGap || tbStyle.gap) || 10;
+
+        // Full width needed by floor tabs (even if text overflows horizontally)
+        const tabsW = Math.max(tabs.offsetWidth, tabs.scrollWidth + 2);
+
+        // Full width needed by currently visible Live Map action buttons
+        const actStyle = getComputedStyle(actions);
+        const actGap = parseFloat(actStyle.columnGap || actStyle.gap) || 8;
+        const visibleBtns = Array.from(
+          actions.querySelectorAll(".live-only-action"),
+        ).filter((b) => getComputedStyle(b).display !== "none");
+        const actionsW = visibleBtns.reduce(
+          (sum, b, i) =>
+            sum + b.getBoundingClientRect().width + (i ? actGap : 0),
+          0,
+        );
+
+        document.body.classList.toggle(
+          "live-topbar-wrapped",
+          tabsW + rowGap + actionsW > availW,
+        );
       }
 
       function renderLiveFloorTabs() {
@@ -7983,6 +8044,7 @@
           `,
           )
           .join("");
+        updateLiveTopbarLayout();
       }
 
       function fitMapToViewport() {
@@ -8473,6 +8535,7 @@
         }
       });
 
+      window.addEventListener("resize", updateLiveTopbarLayout);
       init();
     </script>
   </body>
