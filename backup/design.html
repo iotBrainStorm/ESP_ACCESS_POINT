@@ -826,38 +826,6 @@
         fill: var(--accent);
       }
 
-      /* Live Simulation Floating Status Bar */
-      .sim-banner {
-        position: absolute;
-        bottom: 14px;
-        left: 50%;
-        transform: translateX(-50%);
-        background: color-mix(in srgb, var(--card) 94%, transparent);
-        backdrop-filter: blur(10px);
-        border: 1px solid var(--ok);
-        border-radius: 999px;
-        padding: 8px 18px;
-        font-size: 0.8rem;
-        font-weight: 600;
-        color: var(--text);
-        display: none;
-        align-items: center;
-        gap: 10px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-        z-index: 20;
-      }
-      .workspace.sim-active .sim-banner {
-        display: inline-flex;
-      }
-
-      .pulse-dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        background: var(--ok);
-        box-shadow: 0 0 10px var(--ok);
-      }
-
       /* ==========================================================================
          5. MODALS & TOAST
          ========================================================================== */
@@ -1055,6 +1023,13 @@
         grid-template-columns: 1fr !important;
       }
 
+      body.live-map-mode .canvas-hud-top {
+        justify-content: flex-end;
+      }
+      body.live-map-mode .canvas-hud-top > .hud-pill:first-child {
+        display: none !important;
+      }
+
       body.live-map-mode .canvas-viewport {
         padding: 58px 16px 64px 16px;
         cursor: default;
@@ -1125,6 +1100,12 @@
         body.live-map-mode {
           height: 100dvh;
           overflow: hidden;
+        }
+        body.live-map-mode .topbar-left {
+          width: 100%;
+        }
+        body.live-map-mode .live-floor-tabs {
+          margin: 0 auto;
         }
         body.live-map-mode .workspace {
           flex: 1;
@@ -1294,7 +1275,6 @@
             <polyline points="9 22 9 12 15 12 15 22" />
           </svg>
           <span id="topBuildingName">MY SMART HOME</span>
-          <span class="badge" id="topFloorBadge">Ground Floor</span>
         </div>
       </div>
 
@@ -1899,10 +1879,6 @@
             >
               &#9664;
             </button>
-            <span id="hudFloorTitle" style="color: var(--accent)">
-              Ground Floor
-            </span>
-            <span class="hud-sep">&bull;</span>
             <span id="hudCursorPos" style="font-family: monospace">
               X: 0, Y: 0
             </span>
@@ -1995,15 +1971,6 @@
             <!-- Active Selection, Lock Badges, Marquee & Resize Handles Layer -->
             <g id="handlesLayer"></g>
           </svg>
-        </div>
-
-        <!-- Live Simulation Floating Status Bar -->
-        <div class="sim-banner">
-          <span class="pulse-dot"></span>
-          <span id="simStatusText">
-            Live Simulation Active — Click any linked Room, Switch Circle, or
-            Label!
-          </span>
         </div>
       </main>
 
@@ -4453,9 +4420,6 @@
         const box = document.getElementById("floorListContainer");
         document.getElementById("floorCountBadge").textContent =
           building.floors.length;
-        const activeFl = getActiveFloor();
-        document.getElementById("topFloorBadge").textContent = activeFl.name;
-        document.getElementById("hudFloorTitle").textContent = activeFl.name;
 
         const floorsHtml = building.floors
           .map((fl) => {
@@ -4849,8 +4813,6 @@
           e.stopPropagation();
           switchFloor(floorId);
           const fl = getActiveFloor();
-          document.getElementById("simStatusText").textContent =
-            `Switched to ${fl?.name || "Floor"}`;
           showToast(`Viewing ${fl?.name}`);
         }
       }
@@ -6562,8 +6524,6 @@
             const isOn = simSwitchStates[fallbackShape.id];
             const lbl =
               fallbackShape.link?.targetName || fallbackShape.label || "Switch";
-            document.getElementById("simStatusText").textContent =
-              `${lbl} (Preview) toggled ${isOn ? "ON" : "OFF"}`;
             showToast(`${lbl}: ${isOn ? "ON" : "OFF"} (Demo)`);
             renderCanvas();
           }
@@ -6652,8 +6612,6 @@
 
           localStorage.setItem(HUB_CONFIG_KEY, JSON.stringify(hubCfg));
           applyHubStatesToShapes();
-          document.getElementById("simStatusText").textContent =
-            `${sc.name} is now ${newState ? "ON" : "OFF"}`;
           showToast(`${sc.name}: ${newState ? "ON" : "OFF"}`);
         } catch (err) {
           const reason = err.message || `Failed to toggle ${sc.name}`;
@@ -6863,8 +6821,6 @@
         if (!targetIds.length) {
           simSwitchStates[shape.id] = targetOn;
           renderCanvas();
-          document.getElementById("simStatusText").textContent =
-            `${label} switched ${targetOn ? "ON" : "OFF"} (no shortcuts linked yet)`;
           return showToast(
             `${label}: ${targetOn ? "ON" : "OFF"} (no shortcuts connected)`,
           );
@@ -7112,7 +7068,6 @@
         } else {
           statusMsg = `${label} ${actualMainOn ? "ON" : "OFF"}: ${okCount}/${allowed.length} switched${skipMsg}`;
         }
-        document.getElementById("simStatusText").textContent = statusMsg;
         showToast(statusMsg);
       }
 
@@ -7852,11 +7807,6 @@
         if (switchBtn) {
           switchBtn.style.display =
             allLoadedDesigns.length > 1 ? "inline-flex" : "none";
-        }
-
-        const simText = document.getElementById("simStatusText");
-        if (simText) {
-          simText.textContent = "Live Map Active";
         }
 
         setAppMode("sim", true);
