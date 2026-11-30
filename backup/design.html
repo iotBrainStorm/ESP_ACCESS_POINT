@@ -1414,6 +1414,48 @@
         </button>
         <button
           class="btn editor-only-action"
+          id="topExportBtn"
+          onclick="openExportBuildingModal()"
+          title="Export / Copy Building"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </button>
+        <button
+          class="btn editor-only-action"
+          id="topImportBtn"
+          onclick="openImportBuildingModal()"
+          title="Import / Paste Building"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+        </button>
+        <button
+          class="btn editor-only-action"
           onclick="loadDemoSmartHome()"
           title="Load a complete 2-Floor Smart Home sample drawing"
         >
@@ -2276,6 +2318,171 @@
               ></select>
             </div>
 
+            <!-- Accessory Label, ON/OFF Text & Status Dot Controls -->
+            <div
+              id="inspAccDisplayWrap"
+              style="
+                display: none;
+                flex-direction: column;
+                gap: 8px;
+                margin-bottom: 9px;
+                padding: 8px;
+                border-radius: 8px;
+                background: var(--bg);
+                border: 1px solid var(--border);
+              "
+            >
+              <div class="field-row">
+                <div class="field">
+                  <label>Bottom Label</label>
+                  <select
+                    id="inspAccShowLabel"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('showLabel', this.value === '1')
+                    "
+                  >
+                    <option value="1">Visible</option>
+                    <option value="0">Hide</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>ON/OFF Text</label>
+                  <select
+                    id="inspAccShowStatus"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('showStatusLabel', this.value === '1')
+                    "
+                  >
+                    <option value="1">Visible</option>
+                    <option value="0">Hide</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Status Dot</label>
+                  <select
+                    id="inspAccShowDot"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('showStatusDot', this.value === '1')
+                    "
+                  >
+                    <option value="1">Visible</option>
+                    <option value="0">Hide</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>ON/OFF Size</label>
+                  <input
+                    type="number"
+                    id="inspAccStatusSize"
+                    class="input"
+                    min="4"
+                    max="24"
+                    value="10"
+                    oninput="
+                      updateSelectedProp(
+                        'statusFontSize',
+                        Math.max(4, Math.min(24, Number(this.value) || 4)),
+                      )
+                    "
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- Main Switch Visibility Controls -->
+            <div
+              id="inspMcbDisplayWrap"
+              style="
+                display: none;
+                flex-direction: column;
+                gap: 8px;
+                margin-bottom: 9px;
+                padding: 8px;
+                border-radius: 8px;
+                background: var(--bg);
+                border: 1px solid var(--border);
+              "
+            >
+              <div class="field-row">
+                <div class="field">
+                  <label>ON Label</label>
+                  <select
+                    id="inspMcbShowOn"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('showOnLabel', this.value === '1')
+                    "
+                  >
+                    <option value="1">Visible</option>
+                    <option value="0">Hide</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>OFF Label</label>
+                  <select
+                    id="inspMcbShowOff"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('showOffLabel', this.value === '1')
+                    "
+                  >
+                    <option value="1">Visible</option>
+                    <option value="0">Hide</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Top Status</label>
+                  <select
+                    id="inspMcbShowLinked"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('showLinkedStatus', this.value === '1')
+                    "
+                  >
+                    <option value="1">Visible</option>
+                    <option value="0">Hide</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Bottom Label</label>
+                  <select
+                    id="inspMcbShowLabel"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('showLabel', this.value === '1')
+                    "
+                  >
+                    <option value="1">Visible</option>
+                    <option value="0">Hide</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label>Top Status Text Size</label>
+                <input
+                  type="number"
+                  id="inspMcbStatusSize"
+                  class="input"
+                  min="4"
+                  max="24"
+                  value="10"
+                  oninput="
+                    updateSelectedProp(
+                      'statusFontSize',
+                      Math.max(4, Math.min(24, Number(this.value) || 4)),
+                    )
+                  "
+                />
+              </div>
+            </div>
+
             <!-- Editable ON / OFF Labels for Jumper MCB Main Switch -->
             <div class="field-row" id="inspMcbLabelsWrap" style="display: none">
               <div class="field">
@@ -2454,7 +2661,7 @@
             </div>
 
             <div class="field" style="margin-top: 8px">
-              <label>Fill Opacity (0–100%)</label>
+              <label>Fill Opacity</label>
               <div style="display: flex; align-items: center; gap: 8px">
                 <input
                   type="range"
@@ -2505,10 +2712,15 @@
                   type="number"
                   id="inspFontSize"
                   class="input"
-                  min="9"
+                  min="5"
                   max="48"
                   value="13"
-                  oninput="updateSelectedProp('fontSize', Number(this.value))"
+                  oninput="
+                    updateSelectedProp(
+                      'fontSize',
+                      Math.max(5, Math.min(48, Number(this.value) || 5)),
+                    )
+                  "
                 />
               </div>
               <div class="field">
@@ -2739,6 +2951,152 @@
           </button>
         </div>
         <div id="liveBuildingList"></div>
+      </div>
+    </div>
+
+    <!-- EXPORT / COPY BUILDING MODAL -->
+    <div
+      class="modal-backdrop"
+      id="exportBuildingModal"
+      onclick="if (event.target === this) closeExportBuildingModal();"
+    >
+      <div class="modal">
+        <div class="modal-head">
+          <h3>Export</h3>
+          <button class="btn btn-sm" onclick="closeExportBuildingModal()">
+            &times;
+          </button>
+        </div>
+        <p
+          style="
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+          "
+        >
+          Copy this JSON or download the file, then use the
+          <strong>Import</strong> button to create a new building copy.
+        </p>
+        <div class="field">
+          <label>Building JSON</label>
+          <textarea
+            id="exportBuildingText"
+            class="input"
+            readonly
+            style="
+              height: 140px;
+              padding: 8px;
+              font-family: monospace;
+              font-size: 0.72rem;
+              resize: vertical;
+            "
+          ></textarea>
+        </div>
+        <div
+          style="
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 12px;
+          "
+        >
+          <button class="btn" onclick="downloadExportedBuildingFile()">
+            Download JSON
+          </button>
+          <button class="btn btn-primary" onclick="copyExportedBuildingJson()">
+            Copy JSON
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- IMPORT / PASTE BUILDING MODAL -->
+    <div
+      class="modal-backdrop"
+      id="importBuildingModal"
+      onclick="if (event.target === this) closeImportBuildingModal();"
+    >
+      <div class="modal">
+        <div class="modal-head">
+          <h3>Import</h3>
+          <button class="btn btn-sm" onclick="closeImportBuildingModal()">
+            &times;
+          </button>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Import Mode</label>
+            <select id="importBuildingMode" class="select">
+              <option value="new" selected>Create New Building</option>
+              <option value="replace">Replace Current</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>New Name (Optional)</label>
+            <input
+              type="text"
+              id="importBuildingName"
+              class="input"
+              placeholder="Auto: Name (Copy)"
+            />
+          </div>
+        </div>
+        <div class="field">
+          <label>Paste Exported Building JSON</label>
+          <textarea
+            id="importBuildingText"
+            class="input"
+            placeholder="Paste exported JSON here (Ctrl+V) or load a .json file below..."
+            style="
+              height: 140px;
+              padding: 8px;
+              font-family: monospace;
+              font-size: 0.72rem;
+              resize: vertical;
+            "
+          ></textarea>
+        </div>
+        <input
+          type="file"
+          id="importBuildingFileInput"
+          accept=".json,application/json"
+          style="display: none"
+          onchange="handleImportBuildingFile(event)"
+        />
+        <div
+          style="
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-top: 12px;
+          "
+        >
+          <div style="display: flex; gap: 6px">
+            <button
+              class="btn btn-sm"
+              onclick="
+                document.getElementById('importBuildingFileInput').click()
+              "
+            >
+              Load JSON
+            </button>
+            <button
+              class="btn btn-sm"
+              onclick="pasteImportBuildingFromClipboard()"
+            >
+              Paste
+            </button>
+          </div>
+          <div style="display: flex; gap: 8px">
+            <button class="btn" onclick="closeImportBuildingModal()">
+              Cancel
+            </button>
+            <button class="btn btn-primary" onclick="applyImportBuilding()">
+              Import Building
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -3372,6 +3730,36 @@
           color: "#22c55e",
           onColor: "#38bdf8",
           svg: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+        },
+        heater: {
+          label: "Heater",
+          color: "#f97316",
+          onColor: "#22c55e",
+          svg: '<rect x="3" y="9" width="18" height="11" rx="2"/><line x1="7" y1="12" x2="7" y2="17"/><line x1="12" y1="12" x2="12" y2="17"/><line x1="17" y1="12" x2="17" y2="17"/><path d="M8 6c0-1.5 1-2 1-3"/><path d="M12 6c0-1.5 1-2 1-3"/><path d="M16 6c0-1.5 1-2 1-3"/><line x1="6" y1="20" x2="5" y2="22"/><line x1="18" y1="20" x2="19" y2="22"/>',
+        },
+        washer: {
+          label: "Washer",
+          color: "#38bdf8",
+          onColor: "#22c55e",
+          svg: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="4" y1="7" x2="20" y2="7"/><line x1="8" y1="4.5" x2="8.01" y2="4.5"/><line x1="12" y1="4.5" x2="12.01" y2="4.5"/><circle cx="12" cy="14" r="4.5"/><path d="M8.5 14.5c1-1 2.5-1 3.5 0s2.5 1 3.5 0"/>',
+        },
+        iron: {
+          label: "Iron",
+          color: "#f43f5e",
+          onColor: "#22c55e",
+          svg: '<path d="M3 18h18l-1.5-5.5A4 4 0 0 0 15.6 9H9l-1-3h9"/><path d="M9 9a6 6 0 0 0-6 6v3"/><line x1="6" y1="15" x2="17" y2="15"/>',
+        },
+        mixer: {
+          label: "Mixer",
+          color: "#a855f7",
+          onColor: "#22c55e",
+          svg: '<path d="M7 14h10l1 7H6l1-7z"/><circle cx="12" cy="17.5" r="1.3"/><path d="M8 14L7 6h10l-1 8"/><path d="M9 6V4h6v2"/><path d="M17 7.5h2a1.5 1.5 0 0 1 0 3h-2.3"/>',
+        },
+        pedestalfan: {
+          label: "PdFan",
+          color: "#06b6d4",
+          onColor: "#22c55e",
+          svg: '<circle cx="12" cy="8.5" r="6"/><circle cx="12" cy="8.5" r="1.2"/><path d="M12 7.3V3.8"/><path d="M13.1 9.1l3 1.8"/><path d="M10.9 9.1l-3 1.8"/><line x1="12" y1="14.5" x2="12" y2="21"/><line x1="7" y1="21" x2="17" y2="21"/>',
         },
       };
 
@@ -5036,48 +5424,91 @@
             EXTRA_DEVICE_ICONS[s.icon] ||
             ACCESSORY_ICONS[s.icon] ||
             ACCESSORY_ICONS.bulb;
-          const r = s.r || 20;
-          const iconScale = (r / 18).toFixed(2);
+          const r = Math.max(6, Number(s.r) || 20);
+          const iconScale = (r / 18).toFixed(3);
           const activeAccColor = isSimOn ? onColor : color;
+          const swEff = Math.min(sw, Math.max(1, +(r * 0.16).toFixed(2)));
+          const showLabel = s.showLabel !== false;
+          const showStatusLabel = s.showStatusLabel !== false;
+          const showStatusDot = s.showStatusDot !== false;
+          const statusFs = Math.max(4, Number(s.statusFontSize) || 10);
+          const labelY = s.y + r + Math.max(6, Math.round(fs * 0.95));
+
+          let topStatusHtml = "";
+          if (hasLink && s.link.type === "shortcut") {
+            if (showStatusLabel) {
+              const dotPrefix = showStatusDot ? (isSimOn ? "● " : "○ ") : "";
+              const statusY = s.y - r - Math.max(3, Math.round(statusFs * 0.4));
+              topStatusHtml = `<text class="shape-sublabel" ${getTextUnflipAttr(s.x, statusY, s)} x="${s.x}" y="${statusY}"
+                text-anchor="middle" fill="${activeAccColor}" style="font-size:${statusFs}px">${dotPrefix}${isSimOn ? "ON" : "OFF"}</text>`;
+            } else if (showStatusDot) {
+              const dotR = Math.max(
+                2,
+                Math.min(6, +(statusFs * 0.32).toFixed(1)),
+              );
+              const dotCy = s.y - r - dotR - 2.5;
+              topStatusHtml = `<circle cx="${s.x}" cy="${dotCy}" r="${dotR}"
+                fill="${isSimOn ? activeAccColor : "none"}" stroke="${activeAccColor}"
+                stroke-width="${Math.max(1, +(dotR * 0.45).toFixed(1))}" style="pointer-events:none" />`;
+            }
+          }
+
           primHtml = `
             <circle class="shape-prim" cx="${s.x}" cy="${s.y}" r="${r}"
-              fill="${activeAccColor}" fill-opacity="${isSimOn ? Math.max(fo, 0.35) : fo}" stroke="${activeAccColor}" stroke-width="${sw}" style="pointer-events:all" />
+              fill="${activeAccColor}" fill-opacity="${isSimOn ? Math.max(fo, 0.35) : fo}" stroke="${activeAccColor}" stroke-width="${swEff}" style="pointer-events:all" />
             <g transform="translate(${s.x - 12 * iconScale}, ${s.y - 12 * iconScale}) scale(${iconScale})"
                stroke="${activeAccColor}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"
                style="pointer-events:none">
               ${acc.svg}
             </g>
             ${
-              s.label
-                ? `<text class="shape-label" ${getTextUnflipAttr(s.x, s.y + r + 13, s)} x="${s.x}" y="${s.y + r + 13}"
+              showLabel && s.label
+                ? `<text class="shape-label" ${getTextUnflipAttr(s.x, labelY, s)} x="${s.x}" y="${labelY}"
                     text-anchor="middle" fill="var(--text)" font-size="${fs}" font-weight="${fw}">${escapeHtml(s.label)}</text>`
                 : ""
             }
-            ${
-              hasLink && s.link.type === "shortcut"
-                ? `<text class="shape-sublabel" ${getTextUnflipAttr(s.x, s.y - r - 5, s)} x="${s.x}" y="${s.y - r - 5}"
-                    text-anchor="middle" fill="${activeAccColor}">${isSimOn ? "● ON" : "○ OFF"}</text>`
-                : ""
-            }
+            ${topStatusHtml}
           `;
         } else if (s.type === "circle") {
           const { rx, ry } = getShapeRxRy(s);
+          const showLabel = s.showLabel !== false;
+          const showStatusLabel = s.showStatusLabel !== false;
+          const showStatusDot = s.showStatusDot !== false;
+          const statusFs = Math.max(4, Number(s.statusFontSize) || 10);
+          const statusCol = isSimOn ? onColor : color;
+          const labelY = s.y + ry + Math.max(6, Math.round(fs * 0.95));
+
+          let topStatusHtml = "";
+          if (hasLink && s.link.type === "shortcut") {
+            if (showStatusLabel) {
+              const dotPrefix = showStatusDot ? (isSimOn ? "● " : "○ ") : "";
+              const statusY =
+                s.y - ry - Math.max(3, Math.round(statusFs * 0.4));
+              topStatusHtml = `<text class="shape-sublabel" ${getTextUnflipAttr(s.x, statusY, s)} x="${s.x}" y="${statusY}"
+                text-anchor="middle" fill="${statusCol}" style="font-size:${statusFs}px">${dotPrefix}${isSimOn ? "ON" : "OFF"}</text>`;
+            } else if (showStatusDot) {
+              const dotR = Math.max(
+                2,
+                Math.min(6, +(statusFs * 0.32).toFixed(1)),
+              );
+              const dotCy = s.y - ry - dotR - 2.5;
+              topStatusHtml = `<circle cx="${s.x}" cy="${dotCy}" r="${dotR}"
+                fill="${isSimOn ? statusCol : "none"}" stroke="${statusCol}"
+                stroke-width="${Math.max(1, +(dotR * 0.45).toFixed(1))}" style="pointer-events:none" />`;
+            }
+          }
+
           primHtml = `
             <ellipse class="shape-prim" cx="${s.x}" cy="${s.y}" rx="${rx}" ry="${ry}"
               fill="${color}" fill-opacity="${fo}" stroke="${color}" stroke-width="${sw}" ${dashAttr} />
-            <circle cx="${s.x}" cy="${s.y}" r="4" fill="${isSimOn ? "var(--ok)" : color}" />
+            <circle cx="${s.x}" cy="${s.y}" r="${Math.min(4, Math.max(2, Math.min(rx, ry) * 0.25))}" fill="${statusCol}" />
             ${
-              s.label
-                ? `<text class="shape-label" ${getTextUnflipAttr(s.x, s.y + ry + 14, s)} x="${s.x}" y="${s.y + ry + 14}"
+              showLabel && s.label
+                ? `<text class="shape-label" ${getTextUnflipAttr(s.x, labelY, s)} x="${s.x}" y="${labelY}"
                     text-anchor="middle" fill="var(--text)" font-size="${fs}" font-weight="${fw}">${escapeHtml(s.label)}</text>`
                 : ""
             }
-            ${
-              hasLink && s.link.type === "shortcut"
-                ? `<text class="shape-sublabel" ${getTextUnflipAttr(s.x, s.y - ry - 6, s)} x="${s.x}" y="${s.y - ry - 6}"
-                    text-anchor="middle" fill="${isSimOn ? "var(--ok)" : color}">${isSimOn ? "● ON" : "○ OFF"}</text>`
-                : ""
-            }
+            ${topStatusHtml}
           `;
         } else if (s.type === "line") {
           const mx = (s.x1 + s.x2) / 2;
@@ -5127,79 +5558,168 @@
         } else if (s.type === "mainswitch") {
           const x = s.x;
           const y = s.y;
-          const w = Math.max(36, s.w || 60);
-          const h = Math.max(54, s.h || 100);
-          const th = h * 0.14; // Top & bottom terminal bars
-          const slotX = x + w * 0.16;
-          const slotW = w * 0.68;
-          const slotY = y + h * 0.35;
-          const slotH = h * 0.34;
-          const leverH = slotH * 0.48;
-          // Lever UP when ON, Lever DOWN when OFF
-          const leverY = isSimOn ? slotY + 2 : slotY + slotH - leverH - 2;
-          const shadowY = isSimOn ? leverY + leverH : slotY + 1;
-          const shadowH = slotH - leverH - 3;
+          const w = Math.max(16, Number(s.w) || 60);
+          const h = Math.max(24, Number(s.h) || 100);
           const stateColor = isSimOn ? onColor : color;
-          const mcbFontSize = Math.max(8, Math.min(14, Math.round(h * 0.11)));
+          const swEff = Math.min(
+            sw,
+            Math.max(1, +(Math.min(w, h) * 0.065).toFixed(2)),
+          );
+          const rxOuter = Math.max(
+            2,
+            Math.min(6, +(Math.min(w, h) * 0.09).toFixed(1)),
+          );
+
+          const showOn = s.showOnLabel !== false;
+          const showOff = s.showOffLabel !== false;
+          const showLinked = s.showLinkedStatus !== false;
+          const showLabel = s.showLabel !== false;
+          const statusFs = Math.max(4, Number(s.statusFontSize) || 10);
           const onTxt = s.onLabel !== undefined ? s.onLabel : "ON";
           const offTxt = s.offLabel !== undefined ? s.offLabel : "OFF";
           const linkedCount = Array.isArray(s.link?.targetIds)
             ? s.link.targetIds.length
             : 0;
 
+          // Proportional industrial DIN-rail geometry (never overflows even at 16x24)
+          const th = h * 0.13;
+          const screwR = Math.max(1.2, Math.min(w * 0.065, th * 0.34));
+          const indW = w * 0.46;
+          const indH = Math.max(2.2, h * 0.055);
+          const indX = x + (w - indW) / 2;
+          const indY = y + th + h * 0.025;
+
+          const zoneTop = indY + indH + h * 0.02;
+          const zoneBot = y + h - th - h * 0.02;
+          const onBandH = showOn && onTxt ? h * 0.125 : 0;
+          const offBandH = showOff && offTxt ? h * 0.125 : 0;
+
+          const slotW = w * 0.64;
+          const slotX = x + (w - slotW) / 2;
+          const slotY = zoneTop + onBandH + h * 0.01;
+          const slotH = Math.max(
+            h * 0.22,
+            zoneBot - offBandH - h * 0.01 - slotY,
+          );
+          const leverPad = Math.max(1, slotH * 0.055);
+          const leverH = Math.max(3, (slotH - leverPad * 2) * 0.48);
+          const leverY = isSimOn
+            ? slotY + leverPad
+            : slotY + slotH - leverH - leverPad;
+          const shadowY = isSimOn ? leverY + leverH : slotY + leverPad * 0.5;
+          const shadowH = Math.max(1, slotH - leverH - leverPad * 1.5);
+
+          // Auto-fit ON/OFF text to both band height AND body width
+          const maxChars = Math.max(
+            showOn ? onTxt.length : 0,
+            showOff ? offTxt.length : 0,
+            2,
+          );
+          const mcbFontSize = +Math.max(
+            3.2,
+            Math.min(11.5, h * 0.095, (w * 0.76) / (maxChars * 0.64)),
+          ).toFixed(1);
+
+          const onCenterY = zoneTop + onBandH / 2;
+          const offCenterY = zoneBot - offBandH / 2;
+          const bottomLabelY = y + h + Math.max(6, Math.round(fs * 0.95));
+          const topBadgeY = y - Math.max(3, Math.round(statusFs * 0.45));
+
+          const drawScrew = (sx, sy) => `
+            <circle cx="${sx}" cy="${sy}" r="${screwR}" fill="var(--canvas-bg)" stroke="${stateColor}" stroke-width="${Math.max(0.7, screwR * 0.35)}" />
+            ${
+              screwR >= 2.2
+                ? `<line x1="${sx - screwR * 0.55}" y1="${sy - screwR * 0.55}" x2="${sx + screwR * 0.55}" y2="${sy + screwR * 0.55}" stroke="${stateColor}" stroke-width="0.9" stroke-opacity="0.7" />`
+                : ""
+            }
+          `;
+
           primHtml = `
             <!-- MCB Outer DIN Body -->
-            <rect class="shape-prim" x="${x}" y="${y}" width="${w}" height="${h}" rx="5"
+            <rect class="shape-prim" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rxOuter}"
               fill="${stateColor}" fill-opacity="${isSimOn ? Math.max(fo, 0.24) : fo}"
-              stroke="${stateColor}" stroke-width="${sw}" ${dashAttr} />
+              stroke="${stateColor}" stroke-width="${swEff}" ${dashAttr} />
 
-            <!-- Top & Bottom Jumper Terminals + Bus Bridge -->
-            <line x1="${x + 2}" y1="${y + th}" x2="${x + w - 2}" y2="${y + th}" stroke="${stateColor}" stroke-width="1" stroke-opacity="0.6" />
-            <line x1="${x + 2}" y1="${y + h - th}" x2="${x + w - 2}" y2="${y + h - th}" stroke="${stateColor}" stroke-width="1" stroke-opacity="0.6" />
-            <line x1="${x + w * 0.3}" y1="${y + th * 0.5}" x2="${x + w * 0.7}" y2="${y + th * 0.5}" stroke="${stateColor}" stroke-width="2" />
-            <circle cx="${x + w * 0.3}" cy="${y + th * 0.5}" r="${Math.max(2, w * 0.055)}" fill="var(--bg)" stroke="${stateColor}" stroke-width="1.3" />
-            <circle cx="${x + w * 0.7}" cy="${y + th * 0.5}" r="${Math.max(2, w * 0.055)}" fill="var(--bg)" stroke="${stateColor}" stroke-width="1.3" />
-            <circle cx="${x + w * 0.3}" cy="${y + h - th * 0.5}" r="${Math.max(2, w * 0.055)}" fill="var(--bg)" stroke="${stateColor}" stroke-width="1.3" />
-            <circle cx="${x + w * 0.7}" cy="${y + h - th * 0.5}" r="${Math.max(2, w * 0.055)}" fill="var(--bg)" stroke="${stateColor}" stroke-width="1.3" />
+            <!-- Inner Molded Panel Bevel -->
+            ${
+              w >= 28 && h >= 44
+                ? `<rect x="${x + 2.5}" y="${y + th + 1}" width="${w - 5}" height="${h - th * 2 - 2}" rx="${Math.max(1.5, rxOuter - 2)}"
+                     fill="none" stroke="${stateColor}" stroke-width="0.8" stroke-opacity="0.3" style="pointer-events:none" />`
+                : ""
+            }
 
-            <!-- Live Status Indicator Window (Green = ON, Red = OFF) -->
-            <rect x="${x + w * 0.28}" y="${y + h * 0.165}" width="${w * 0.44}" height="${Math.max(5, h * 0.05)}" rx="2"
+            <!-- Top & Bottom DIN Terminal Strips + Jumper Bus Bridge -->
+            <line x1="${x + 1.5}" y1="${y + th}" x2="${x + w - 1.5}" y2="${y + th}" stroke="${stateColor}" stroke-width="0.9" stroke-opacity="0.55" />
+            <line x1="${x + 1.5}" y1="${y + h - th}" x2="${x + w - 1.5}" y2="${y + h - th}" stroke="${stateColor}" stroke-width="0.9" stroke-opacity="0.55" />
+            <line x1="${x + w * 0.3}" y1="${y + th * 0.5}" x2="${x + w * 0.7}" y2="${y + th * 0.5}" stroke="${stateColor}" stroke-width="${Math.max(1, swEff * 0.8)}" stroke-opacity="0.85" />
+            ${drawScrew(x + w * 0.3, y + th * 0.5)}
+            ${drawScrew(x + w * 0.7, y + th * 0.5)}
+            ${drawScrew(x + w * 0.3, y + h - th * 0.5)}
+            ${drawScrew(x + w * 0.7, y + h - th * 0.5)}
+
+            <!-- Mechanical Flag Indicator Window (Green = ON, Red = OFF) -->
+            <rect x="${indX - 1}" y="${indY - 1}" width="${indW + 2}" height="${indH + 2}" rx="${Math.max(1, indH * 0.35)}"
+              fill="var(--canvas-bg)" stroke="${stateColor}" stroke-width="0.7" stroke-opacity="0.6" />
+            <rect x="${indX}" y="${indY}" width="${indW}" height="${indH}" rx="${Math.max(0.8, indH * 0.25)}"
               fill="${isSimOn ? onColor : "#ef4444"}" />
 
-            <!-- ON Label -->
-            <text class="shape-label" ${getTextUnflipAttr(cx, y + h * 0.295, s)} x="${cx}" y="${y + h * 0.295}" text-anchor="middle" dominant-baseline="middle"
-              fill="${isSimOn ? onColor : "var(--text-muted)"}" fill-opacity="${isSimOn ? 1 : 0.45}"
-              font-size="${mcbFontSize}" font-weight="800">${escapeHtml(onTxt)}</text>
-
-            <!-- Recessed Toggle Slot & Depth Shadow -->
-            <rect x="${slotX}" y="${slotY}" width="${slotW}" height="${slotH}" rx="3"
-              fill="var(--canvas-bg)" stroke="${stateColor}" stroke-width="1.2" stroke-opacity="0.7" />
-            <rect x="${slotX + 1}" y="${shadowY}" width="${slotW - 2}" height="${Math.max(2, shadowH)}" rx="2"
-              fill="#000000" fill-opacity="0.38" />
-
-            <!-- Movable MCB Toggle Lever (UP = ON, DOWN = OFF) -->
-            <rect x="${slotX - 2}" y="${leverY}" width="${slotW + 4}" height="${leverH}" rx="2.5"
-              fill="${stateColor}" stroke="var(--bg)" stroke-width="1" />
-            <line x1="${slotX + 3}" y1="${leverY + leverH / 2}" x2="${slotX + slotW - 3}" y2="${leverY + leverH / 2}"
-              stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round" />
-
-            <!-- OFF Label -->
-            <text class="shape-label" ${getTextUnflipAttr(cx, y + h * 0.77, s)} x="${cx}" y="${y + h * 0.77}" text-anchor="middle" dominant-baseline="middle"
-              fill="${!isSimOn ? color : "var(--text-muted)"}" fill-opacity="${!isSimOn ? 1 : 0.45}"
-              font-size="${mcbFontSize}" font-weight="800">${escapeHtml(offTxt)}</text>
-
-            <!-- Switch Title Below MCB -->
+            <!-- ON Label (Optional) -->
             ${
-              s.label
-                ? `<text class="shape-label" ${getTextUnflipAttr(cx, y + h + 14, s)} x="${cx}" y="${y + h + 14}" text-anchor="middle"
+              showOn && onTxt
+                ? `<text class="shape-label" ${getTextUnflipAttr(cx, onCenterY, s)} x="${cx}" y="${onCenterY}"
+                    text-anchor="middle" dominant-baseline="central"
+                    fill="${isSimOn ? onColor : "var(--text-muted)"}" fill-opacity="${isSimOn ? 1 : 0.45}"
+                    style="font-size:${mcbFontSize}px" font-weight="800">${escapeHtml(onTxt)}</text>`
+                : ""
+            }
+
+            <!-- Recessed Toggle Well & Cast Depth Shadow -->
+            <rect x="${slotX}" y="${slotY}" width="${slotW}" height="${slotH}" rx="${Math.max(1.5, slotW * 0.08)}"
+              fill="var(--canvas-bg)" stroke="${stateColor}" stroke-width="${Math.max(0.8, swEff * 0.55)}" stroke-opacity="0.75" />
+            <rect x="${slotX + 0.8}" y="${shadowY}" width="${Math.max(1, slotW - 1.6)}" height="${shadowH}" rx="1.2"
+              fill="#000000" fill-opacity="0.45" />
+
+            <!-- Tactile MCB Toggle Dolly (UP = ON, DOWN = OFF) -->
+            <rect x="${slotX - Math.min(2, w * 0.04)}" y="${leverY}" width="${slotW + Math.min(4, w * 0.08)}" height="${leverH}" rx="${Math.max(1.2, leverH * 0.18)}"
+              fill="${stateColor}" stroke="var(--bg)" stroke-width="${Math.max(0.6, swEff * 0.45)}" />
+            <line x1="${slotX + slotW * 0.14}" y1="${leverY + leverH * 0.5}" x2="${slotX + slotW * 0.86}" y2="${leverY + leverH * 0.5}"
+              stroke="var(--bg)" stroke-width="${Math.max(0.8, leverH * 0.11)}" stroke-linecap="round" />
+            ${
+              leverH >= 11
+                ? `<line x1="${slotX + slotW * 0.22}" y1="${leverY + leverH * 0.28}" x2="${slotX + slotW * 0.78}" y2="${leverY + leverH * 0.28}"
+                     stroke="var(--bg)" stroke-width="0.9" stroke-opacity="0.65" stroke-linecap="round" />
+                   <line x1="${slotX + slotW * 0.22}" y1="${leverY + leverH * 0.72}" x2="${slotX + slotW * 0.78}" y2="${leverY + leverH * 0.72}"
+                     stroke="var(--bg)" stroke-width="0.9" stroke-opacity="0.65" stroke-linecap="round" />`
+                : ""
+            }
+
+            <!-- OFF Label (Optional) -->
+            ${
+              showOff && offTxt
+                ? `<text class="shape-label" ${getTextUnflipAttr(cx, offCenterY, s)} x="${cx}" y="${offCenterY}"
+                    text-anchor="middle" dominant-baseline="central"
+                    fill="${!isSimOn ? color : "var(--text-muted)"}" fill-opacity="${!isSimOn ? 1 : 0.45}"
+                    style="font-size:${mcbFontSize}px" font-weight="800">${escapeHtml(offTxt)}</text>`
+                : ""
+            }
+
+            <!-- Switch Title Below MCB (Optional) -->
+            ${
+              showLabel && s.label
+                ? `<text class="shape-label" ${getTextUnflipAttr(cx, bottomLabelY, s)} x="${cx}" y="${bottomLabelY}" text-anchor="middle"
                     fill="var(--text)" font-size="${fs}" font-weight="${fw}">${escapeHtml(s.label)}</text>`
                 : ""
             }
-            <!-- Top Badge: Linked Count in Blueprint Mode, Live ON/OFF in Simulation Mode -->
-            <text class="shape-sublabel" ${getTextUnflipAttr(cx, y - 6, s)} x="${cx}" y="${y - 6}" text-anchor="middle"
-              fill="${appMode === "sim" ? stateColor : "var(--text-muted)"}">
-              ${appMode === "sim" ? (isSimOn ? `● ${onTxt}` : `○ ${offTxt}`) : `${linkedCount} linked`}
-            </text>
+
+            <!-- Top Linked / Live Status Badge (Optional) -->
+            ${
+              showLinked
+                ? `<text class="shape-sublabel" ${getTextUnflipAttr(cx, topBadgeY, s)} x="${cx}" y="${topBadgeY}" text-anchor="middle"
+                    fill="${appMode === "sim" ? stateColor : "var(--text-muted)"}" style="font-size:${statusFs}px">
+                    ${appMode === "sim" ? (isSimOn ? `● ${onTxt || "ON"}` : `○ ${offTxt || "OFF"}`) : `${linkedCount} linked`}
+                  </text>`
+                : ""
+            }
           `;
         }
 
@@ -5335,7 +5855,7 @@
                 ${lockBadge}
                 ${
                   isSingle && !s.locked
-                    ? `<circle class="resize-handle" cx="${s.x + r}" cy="${s.y}" r="5"
+                    ? `<circle class="resize-handle" cx="${s.x + r + 2}" cy="${s.y}" r="${Math.min(5, Math.max(3, +(r * 0.35).toFixed(1)))}"
                         onmousedown="onHandleMouseDown(event, '${s.id}', 'icon-radius')" />`
                     : ""
                 }
@@ -6019,9 +6539,12 @@
             }
             const baseX = dragState.startX ?? s.x;
             const baseY = dragState.startY ?? s.y;
-            const minDim = s.type === "cut" ? 8 : 20;
-            let rawW = Math.max(minDim, Math.abs(sx - baseX));
-            let rawH = Math.max(minDim, Math.abs(sy - baseY));
+            const minW =
+              s.type === "cut" ? 8 : s.type === "mainswitch" ? 16 : 20;
+            const minH =
+              s.type === "cut" ? 8 : s.type === "mainswitch" ? 24 : 20;
+            let rawW = Math.max(minW, Math.abs(sx - baseX));
+            let rawH = Math.max(minH, Math.abs(sy - baseY));
 
             // Hold Shift -> Perfect Square (or Door which is always square)
             if (e.shiftKey || s.type === "door") {
@@ -6073,7 +6596,7 @@
               s.r = Math.round((dx + dy) / 2);
             }
           } else if (dragState.mode === "icon-radius") {
-            s.r = Math.max(12, Math.round(Math.hypot(sx - s.x, sy - s.y)));
+            s.r = Math.max(6, Math.round(Math.hypot(sx - s.x, sy - s.y)));
           } else if (dragState.mode === "text-size") {
             const dist = Math.max(18, Math.hypot(pt.x - s.x, pt.y - s.y));
             s.fontSize = Math.min(48, Math.max(10, Math.round(dist / 3)));
@@ -7401,31 +7924,62 @@
         document.getElementById("inspFontSize").value = s.fontSize || 13;
         document.getElementById("inspFontWeight").value = s.fontWeight || "700";
 
-        // General Device / Accessory Icon Selector, MCB Labels & Turn On Color
+        // General Device / Accessory Icon Selector, MCB Labels & Visibility Options
         const devKindWrap = document.getElementById("inspDeviceKindWrap");
         const mcbLabelsWrap = document.getElementById("inspMcbLabelsWrap");
+        const accDisplayWrap = document.getElementById("inspAccDisplayWrap");
+        const mcbDisplayWrap = document.getElementById("inspMcbDisplayWrap");
         const onColorWrap = document.getElementById("inspOnColorWrap");
 
-        if (s.type === "icon") {
-          devKindWrap.style.display = "flex";
+        if (s.type === "icon" || s.type === "circle") {
+          devKindWrap.style.display = s.type === "icon" ? "flex" : "none";
           mcbLabelsWrap.style.display = "none";
-          const sel = document.getElementById("inspDeviceKindSelect");
-          sel.innerHTML = Object.entries(EXTRA_DEVICE_ICONS)
-            .map(
-              ([k, v]) =>
-                `<option value="${k}" ${s.icon === k ? "selected" : ""}>${escapeHtml(v.label)}</option>`,
-            )
-            .join("");
+          accDisplayWrap.style.display = "flex";
+          mcbDisplayWrap.style.display = "none";
+
+          if (s.type === "icon") {
+            const sel = document.getElementById("inspDeviceKindSelect");
+            sel.innerHTML = Object.entries(EXTRA_DEVICE_ICONS)
+              .map(
+                ([k, v]) =>
+                  `<option value="${k}" ${s.icon === k ? "selected" : ""}>${escapeHtml(v.label)}</option>`,
+              )
+              .join("");
+          }
+
+          document.getElementById("inspAccShowLabel").value =
+            s.showLabel === false ? "0" : "1";
+          document.getElementById("inspAccShowStatus").value =
+            s.showStatusLabel === false ? "0" : "1";
+          document.getElementById("inspAccShowDot").value =
+            s.showStatusDot === false ? "0" : "1";
+          document.getElementById("inspAccStatusSize").value =
+            s.statusFontSize || 10;
         } else if (s.type === "mainswitch") {
           devKindWrap.style.display = "none";
           mcbLabelsWrap.style.display = "grid";
+          accDisplayWrap.style.display = "none";
+          mcbDisplayWrap.style.display = "flex";
+
           document.getElementById("inspOnLabel").value =
             s.onLabel !== undefined ? s.onLabel : "ON";
           document.getElementById("inspOffLabel").value =
             s.offLabel !== undefined ? s.offLabel : "OFF";
+          document.getElementById("inspMcbShowOn").value =
+            s.showOnLabel === false ? "0" : "1";
+          document.getElementById("inspMcbShowOff").value =
+            s.showOffLabel === false ? "0" : "1";
+          document.getElementById("inspMcbShowLinked").value =
+            s.showLinkedStatus === false ? "0" : "1";
+          document.getElementById("inspMcbShowLabel").value =
+            s.showLabel === false ? "0" : "1";
+          document.getElementById("inspMcbStatusSize").value =
+            s.statusFontSize || 10;
         } else {
           devKindWrap.style.display = "none";
           mcbLabelsWrap.style.display = "none";
+          accDisplayWrap.style.display = "none";
+          mcbDisplayWrap.style.display = "none";
         }
 
         // Show Turn On Color ONLY for Shortcut Buttons (and Main Switch MCB)
@@ -7610,8 +8164,11 @@
         if (["rect", "door", "stair", "cut", "mainswitch"].includes(s.type)) {
           s.x = vX;
           s.y = vY;
-          s.w = Math.max(10, vW);
-          s.h = s.type === "door" ? s.w : Math.max(10, vH);
+          s.w = Math.max(s.type === "mainswitch" ? 16 : 10, vW);
+          s.h =
+            s.type === "door"
+              ? s.w
+              : Math.max(s.type === "mainswitch" ? 24 : 10, vH);
         } else if (s.type === "line") {
           s.x1 = vX;
           s.y1 = vY;
@@ -7626,7 +8183,7 @@
         } else if (s.type === "icon") {
           s.x = vX;
           s.y = vY;
-          s.r = Math.max(10, vW);
+          s.r = Math.max(6, vW);
         } else if (s.type === "text") {
           s.x = vX;
           s.y = vY;
@@ -8467,6 +9024,182 @@
             window.location.href = "config.html";
           }, 600);
         }
+      }
+
+      /* ========================================================================
+         BUILDING EXPORT / IMPORT (FAST COPY & PASTE NEW BUILDING)
+         ======================================================================== */
+      async function copyTextSafe(text, fallbackTextarea) {
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch (_) {}
+        }
+        if (fallbackTextarea) {
+          fallbackTextarea.focus();
+          fallbackTextarea.select();
+          try {
+            return document.execCommand("copy");
+          } catch (_) {}
+        }
+        return false;
+      }
+
+      async function openExportBuildingModal() {
+        if (!building) return;
+        const jsonStr = JSON.stringify(building, null, 2);
+        const ta = document.getElementById("exportBuildingText");
+        ta.value = jsonStr;
+        document.getElementById("exportBuildingModal").classList.add("open");
+        const copied = await copyTextSafe(jsonStr, ta);
+        showToast(
+          copied
+            ? `Copied "${building.name}" JSON to clipboard!`
+            : "Export ready — click Copy JSON or Download",
+        );
+      }
+
+      function closeExportBuildingModal() {
+        document.getElementById("exportBuildingModal").classList.remove("open");
+      }
+
+      async function copyExportedBuildingJson() {
+        const ta = document.getElementById("exportBuildingText");
+        const ok = await copyTextSafe(ta.value, ta);
+        showToast(ok ? "Building JSON copied!" : "Press Ctrl+C to copy");
+      }
+
+      function downloadExportedBuildingFile() {
+        const jsonStr = document.getElementById("exportBuildingText").value;
+        if (!jsonStr) return;
+        const safeName = (building?.name || "building")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_|_$/g, "");
+        const blob = new Blob([jsonStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${safeName || "building"}_design.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 500);
+        showToast("Downloaded building .json file");
+      }
+
+      function openImportBuildingModal() {
+        document.getElementById("importBuildingMode").value = "new";
+        document.getElementById("importBuildingName").value = "";
+        document.getElementById("importBuildingText").value = "";
+        document.getElementById("importBuildingFileInput").value = "";
+        document.getElementById("importBuildingModal").classList.add("open");
+        setTimeout(
+          () => document.getElementById("importBuildingText").focus(),
+          40,
+        );
+      }
+
+      function closeImportBuildingModal() {
+        document.getElementById("importBuildingModal").classList.remove("open");
+      }
+
+      async function pasteImportBuildingFromClipboard() {
+        const ta = document.getElementById("importBuildingText");
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            const text = await navigator.clipboard.readText();
+            if (text) {
+              ta.value = text;
+              showToast("Pasted from clipboard!");
+              return;
+            }
+          } catch (_) {}
+        }
+        ta.focus();
+        showToast("Press Ctrl+V inside the box to paste");
+      }
+
+      function handleImportBuildingFile(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          document.getElementById("importBuildingText").value = String(
+            reader.result || "",
+          );
+          showToast(`Loaded "${file.name}"`);
+        };
+        reader.readAsText(file);
+      }
+
+      function applyImportBuilding() {
+        const raw = document.getElementById("importBuildingText").value.trim();
+        if (!raw) return showToast("Paste building JSON or load a .json file");
+
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          return showToast("Invalid JSON format");
+        }
+
+        // Support importing either a single building object or a multi-building array
+        const imported = Array.isArray(parsed) ? parsed[0] : parsed;
+        if (
+          !imported ||
+          !Array.isArray(imported.floors) ||
+          !imported.floors.length
+        ) {
+          return showToast("JSON does not contain valid building floors");
+        }
+
+        const mode = document.getElementById("importBuildingMode").value;
+        const customName = document
+          .getElementById("importBuildingName")
+          .value.trim();
+
+        const nextBldg = JSON.parse(JSON.stringify(imported));
+        nextBldg.floorSwitcher = {
+          ...getDefaultFloorSwitcher(),
+          ...(nextBldg.floorSwitcher || {}),
+        };
+
+        if (mode === "new") {
+          // Fresh ID ensures saving creates a separate building without overwriting the original
+          nextBldg.id = "bldg_" + Date.now().toString(36);
+          const baseName = nextBldg.name || "Smart Home";
+          const nameExists = allLoadedDesigns.some(
+            (d) => (d.name || "").toLowerCase() === baseName.toLowerCase(),
+          );
+          nextBldg.name =
+            customName || (nameExists ? `${baseName} (Copy)` : baseName);
+          undoStack = [];
+          building = nextBldg;
+          history.replaceState(
+            null,
+            "",
+            `design.html?id=${encodeURIComponent(building.id)}`,
+          );
+        } else {
+          pushUndo();
+          nextBldg.id = building?.id || "bldg_" + Date.now().toString(36);
+          if (customName) nextBldg.name = customName;
+          building = nextBldg;
+        }
+
+        activeFloorId = building.floors[0].id;
+        clearSelection();
+        syncBuildingInputs();
+        applyHubStatesToShapes();
+        renderFloorList();
+        renderCanvas();
+        updateInspector();
+        closeImportBuildingModal();
+        showToast(
+          mode === "new"
+            ? `Created "${building.name}" — click Save Design to store it!`
+            : `Replaced layout with "${building.name}"`,
+        );
       }
 
       function escapeHtml(str) {
