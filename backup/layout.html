@@ -454,6 +454,31 @@
         box-shadow: 0 0 0 2px var(--accent);
         transform: scale(1.1);
       }
+      .color-input-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 8px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+      }
+      .color-input-wrap input[type="color"] {
+        width: 24px;
+        height: 22px;
+        border: none;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+      }
+      .color-input-wrap span {
+        font-family: ui-monospace, monospace;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        text-transform: uppercase;
+      }
 
       .preset-grid {
         display: grid;
@@ -1095,39 +1120,99 @@
 
       .dot {
         display: inline-block;
-        width: 8px;
-        height: 8px;
+        width: var(--dot-size, 8px);
+        height: var(--dot-size, 8px);
         border-radius: 50%;
         flex-shrink: 0;
+        transition: 0.15s ease;
       }
       .dot.online {
-        background: var(--ok);
+        background: var(--dot-online, var(--ok));
       }
       .dot.offline {
-        background: var(--err);
+        background: var(--dot-offline, var(--err));
+      }
+      [data-dot-effect="glow"] .dot.online {
+        box-shadow: 0 0 8px var(--dot-online, var(--ok));
+      }
+      [data-dot-effect="glow"] .dot.offline {
+        box-shadow: 0 0 8px var(--dot-offline, var(--err));
+      }
+      [data-dot-effect="pulse"] .dot.online {
+        animation: pvDotPulse 1.8s infinite;
+      }
+      [data-dot-effect="none"] .dot.online,
+      [data-dot-effect="none"] .dot.offline {
+        box-shadow: none;
+        animation: none;
+      }
+      @keyframes pvDotPulse {
+        0% {
+          box-shadow: 0 0 0 0
+            color-mix(in srgb, var(--dot-online, var(--ok)) 65%, transparent);
+        }
+        70% {
+          box-shadow: 0 0 0 6px transparent;
+        }
+        100% {
+          box-shadow: 0 0 0 0 transparent;
+        }
       }
 
-      /* Card Surface Styles */
+      /* Card Surface Styles (Global + Per-Section Overrides) */
       .preview-frame[data-card-style="glass"] .pv-sc-card,
-      .preview-frame[data-card-style="glass"] .pv-dev-card {
+      .preview-frame[data-card-style="glass"] .pv-dev-card,
+      .pv-sc-grid[data-card-style="glass"] .pv-sc-card,
+      .pv-dev-grid[data-card-style="glass"] .pv-dev-card {
         background: color-mix(in srgb, var(--card) 62%, transparent);
         backdrop-filter: blur(10px);
         border-color: color-mix(in srgb, var(--text) 14%, transparent);
       }
       .preview-frame[data-card-style="bordered"] .pv-sc-card,
-      .preview-frame[data-card-style="bordered"] .pv-dev-card {
+      .preview-frame[data-card-style="bordered"] .pv-dev-card,
+      .pv-sc-grid[data-card-style="bordered"] .pv-sc-card,
+      .pv-dev-grid[data-card-style="bordered"] .pv-dev-card {
         background: transparent;
+        backdrop-filter: none;
         box-shadow: none;
-        border-width: 1.5px;
+        border: 1.5px solid var(--border);
       }
       .preview-frame[data-card-style="elevated"] .pv-sc-card,
-      .preview-frame[data-card-style="elevated"] .pv-dev-card {
+      .preview-frame[data-card-style="elevated"] .pv-dev-card,
+      .pv-sc-grid[data-card-style="elevated"] .pv-sc-card,
+      .pv-dev-grid[data-card-style="elevated"] .pv-dev-card {
+        background: var(--card);
+        backdrop-filter: none;
         border-color: transparent;
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
       }
       .preview-frame[data-card-style="flat"] .pv-sc-card,
-      .preview-frame[data-card-style="flat"] .pv-dev-card {
+      .preview-frame[data-card-style="flat"] .pv-dev-card,
+      .pv-sc-grid[data-card-style="flat"] .pv-sc-card,
+      .pv-dev-grid[data-card-style="flat"] .pv-dev-card {
+        background: var(--card);
+        backdrop-filter: none;
+        border: 1px solid var(--border);
         box-shadow: none;
+      }
+      .preview-frame[data-card-style="gradient"] .pv-sc-card,
+      .preview-frame[data-card-style="gradient"] .pv-dev-card,
+      .pv-sc-grid[data-card-style="gradient"] .pv-sc-card,
+      .pv-dev-grid[data-card-style="gradient"] .pv-dev-card {
+        background: linear-gradient(
+          145deg,
+          color-mix(in srgb, var(--card) 90%, var(--accent) 10%),
+          var(--card)
+        );
+        backdrop-filter: none;
+        border-color: color-mix(in srgb, var(--accent) 26%, var(--border));
+      }
+      .pv-sc-grid[data-card-style="default"] .pv-sc-card,
+      .pv-dev-grid[data-card-style="default"] .pv-dev-card {
+        background: var(--card);
+        backdrop-filter: none;
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
       }
 
       /* Grids & Responsive Column Controls */
@@ -1271,7 +1356,7 @@
       }
 
       /* Active ON Styles */
-      .pv-sc-card.on {
+      .pv-sc-grid .pv-sc-card.on {
         border-color: var(--sc-color, var(--ok));
         background: color-mix(
           in srgb,
@@ -1599,6 +1684,95 @@
         color: var(--text);
       }
 
+      /* Enhanced Card Look & Feel (Icon Style, Shape, Spacing, Hover, Title Size) */
+      .pv-dev-card {
+        transition: 0.16s ease;
+      }
+      .pv-sc-grid[data-icon-style="solid"] .pv-sc-ico {
+        background: var(--sc-color, var(--accent));
+        color: #031525;
+      }
+      .pv-dev-grid[data-icon-style="solid"] .pv-dev-ico {
+        background: var(--card-accent, var(--accent));
+        color: #031525;
+      }
+      .pv-sc-grid[data-icon-style="circle"] .pv-sc-ico,
+      .pv-dev-grid[data-icon-style="circle"] .pv-dev-ico {
+        border-radius: 50%;
+      }
+      .pv-sc-grid[data-icon-style="outline"] .pv-sc-ico {
+        background: transparent;
+        border: 1.5px solid var(--sc-color, var(--accent));
+      }
+      .pv-dev-grid[data-icon-style="outline"] .pv-dev-ico {
+        background: transparent;
+        border: 1.5px solid var(--card-accent, var(--accent));
+      }
+      .pv-sc-grid[data-icon-style="plain"] .pv-sc-ico,
+      .pv-dev-grid[data-icon-style="plain"] .pv-dev-ico {
+        background: transparent;
+        border: none;
+        width: auto;
+        height: auto;
+        padding: 2px;
+      }
+
+      .pv-sc-grid[data-shape="sharp"] .pv-sc-card,
+      .pv-dev-grid[data-shape="sharp"] .pv-dev-card {
+        border-radius: 6px;
+      }
+      .pv-sc-grid[data-shape="rounded"] .pv-sc-card,
+      .pv-dev-grid[data-shape="rounded"] .pv-dev-card {
+        border-radius: 14px;
+      }
+      .pv-sc-grid[data-shape="soft"] .pv-sc-card,
+      .pv-dev-grid[data-shape="soft"] .pv-dev-card {
+        border-radius: 22px;
+      }
+
+      .pv-sc-grid[data-gap="tight"],
+      .pv-dev-grid[data-gap="tight"] {
+        gap: 6px;
+      }
+      .pv-sc-grid[data-gap="wide"],
+      .pv-dev-grid[data-gap="wide"] {
+        gap: 20px;
+      }
+
+      .pv-sc-grid[data-hover="lift"] .pv-sc-card:hover,
+      .pv-dev-grid[data-hover="lift"] .pv-dev-card:hover {
+        transform: translateY(-2px);
+        border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+      }
+      .pv-sc-grid[data-hover="glow"] .pv-sc-card:hover {
+        border-color: var(--sc-color, var(--accent));
+        box-shadow: 0 0 16px
+          color-mix(in srgb, var(--sc-color, var(--accent)) 35%, transparent);
+      }
+      .pv-dev-grid[data-hover="glow"] .pv-dev-card:hover {
+        border-color: var(--card-accent, var(--accent));
+        box-shadow: 0 0 16px
+          color-mix(in srgb, var(--card-accent, var(--accent)) 35%, transparent);
+      }
+      .pv-sc-grid[data-hover="border"] .pv-sc-card:hover {
+        border-color: var(--sc-color, var(--accent));
+        background: var(--card-hover);
+      }
+      .pv-dev-grid[data-hover="border"] .pv-dev-card:hover {
+        border-color: var(--card-accent, var(--accent));
+        background: var(--card-hover);
+      }
+
+      .pv-sc-grid[data-title-size="sm"] .pv-sc-title,
+      .pv-dev-grid[data-title-size="sm"] .pv-dev-name {
+        font-size: 0.78rem;
+      }
+      .pv-sc-grid[data-title-size="lg"] .pv-sc-title,
+      .pv-dev-grid[data-title-size="lg"] .pv-dev-name {
+        font-size: 1.05rem;
+      }
+
       .pv-footer {
         border-top: 1px solid var(--border);
         background: var(--bg-elev);
@@ -1834,6 +2008,7 @@
                     <option value="bordered">Outlined / Bordered</option>
                     <option value="elevated">Soft Elevated</option>
                     <option value="flat">Clean Flat</option>
+                    <option value="gradient">Subtle Gradient</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1869,6 +2044,69 @@
               <div class="field">
                 <label>Global Accent Color</label>
                 <div class="swatch-row" id="globalAccentSwatches"></div>
+              </div>
+            </div>
+
+            <div class="ctrl-card">
+              <div class="ctrl-card-title">
+                <span>Global Status Dot</span>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  onclick="resetGlobalDotDefaults()"
+                >
+                  Reset
+                </button>
+              </div>
+              <div class="field">
+                <label>
+                  <span>Status Dot Size</span>
+                  <strong id="uiDotSizeVal">8px</strong>
+                </label>
+                <input
+                  type="range"
+                  id="uiDotSize"
+                  min="4"
+                  max="16"
+                  step="1"
+                  oninput="setUi('dotSize', Number(this.value))"
+                />
+              </div>
+              <div class="field">
+                <label>Status Dot Effect</label>
+                <select
+                  id="uiDotEffect"
+                  class="select"
+                  onchange="setUi('dotEffect', this.value)"
+                >
+                  <option value="none">Solid (Default)</option>
+                  <option value="glow">Soft Glow</option>
+                  <option value="pulse">Online Pulse</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Online Color</label>
+                  <div class="color-input-wrap">
+                    <input
+                      type="color"
+                      id="uiDotOnline"
+                      oninput="setUi('dotOnline', this.value)"
+                    />
+                    <span id="uiDotOnlineHex">#22C55E</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Offline Color</label>
+                  <div class="color-input-wrap">
+                    <input
+                      type="color"
+                      id="uiDotOffline"
+                      oninput="setUi('dotOffline', this.value)"
+                    />
+                    <span id="uiDotOfflineHex">#EF4444</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2493,6 +2731,174 @@
                 />
               </div>
             </div>
+            <div class="ctrl-card">
+              <div class="ctrl-card-title">Favorite Card Look &amp; Feel</div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Card Surface</label>
+                  <select
+                    id="favCardStyle"
+                    class="select"
+                    onchange="setCard('fav', 'cardStyle', this.value)"
+                  >
+                    <option value="inherit">Inherit Global</option>
+                    <option value="default">Default</option>
+                    <option value="glass">Frosted Glass</option>
+                    <option value="bordered">Outlined</option>
+                    <option value="elevated">Soft Elevated</option>
+                    <option value="flat">Clean Flat</option>
+                    <option value="gradient">Subtle Gradient</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Icon Style</label>
+                  <select
+                    id="favIconStyle"
+                    class="select"
+                    onchange="setCard('fav', 'iconStyle', this.value)"
+                  >
+                    <option value="soft">Soft Box (Default)</option>
+                    <option value="solid">Solid Fill</option>
+                    <option value="circle">Soft Circle</option>
+                    <option value="outline">Outlined</option>
+                    <option value="plain">Plain Icon</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Corner Shape</label>
+                  <select
+                    id="favShape"
+                    class="select"
+                    onchange="setCard('fav', 'shape', this.value)"
+                  >
+                    <option value="inherit">Inherit Global</option>
+                    <option value="sharp">Sharp (6px)</option>
+                    <option value="rounded">Rounded (14px)</option>
+                    <option value="soft">Soft (22px)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Card Spacing</label>
+                  <select
+                    id="favGap"
+                    class="select"
+                    onchange="setCard('fav', 'gap', this.value)"
+                  >
+                    <option value="tight">Tight</option>
+                    <option value="normal">Normal (Default)</option>
+                    <option value="wide">Wide</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Hover Effect</label>
+                  <select
+                    id="favHover"
+                    class="select"
+                    onchange="setCard('fav', 'hoverEffect', this.value)"
+                  >
+                    <option value="none">None</option>
+                    <option value="lift">Lift Up</option>
+                    <option value="glow">Color Glow</option>
+                    <option value="border">Highlight Border</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Title Size</label>
+                  <select
+                    id="favTitleSize"
+                    class="select"
+                    onchange="setCard('fav', 'titleSize', this.value)"
+                  >
+                    <option value="sm">Compact</option>
+                    <option value="md">Normal (Default)</option>
+                    <option value="lg">Large</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label>Active (ON) Effect</label>
+                <select
+                  id="favOnStyle"
+                  class="select"
+                  onchange="setCard('fav', 'onStyle', this.value)"
+                >
+                  <option value="tint">Soft Tint + Border</option>
+                  <option value="solid">Solid Color Fill</option>
+                  <option value="glow">Neon Outer Glow</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="ctrl-card">
+              <div class="ctrl-card-title">Favorites Status Dot</div>
+              <div class="field">
+                <label>Dot Styling Mode</label>
+                <select
+                  id="favDotMode"
+                  class="select"
+                  onchange="setCard('fav', 'dotMode', this.value)"
+                >
+                  <option value="inherit">Inherit Global</option>
+                  <option value="custom">Custom for Favorites</option>
+                </select>
+              </div>
+              <div id="favDotCustomWrap" style="display: none">
+                <div class="field">
+                  <label>
+                    <span>Dot Size</span>
+                    <strong id="favDotSizeVal">8px</strong>
+                  </label>
+                  <input
+                    type="range"
+                    id="favDotSize"
+                    min="4"
+                    max="16"
+                    step="1"
+                    oninput="setCard('fav', 'dotSize', Number(this.value))"
+                  />
+                </div>
+                <div class="field">
+                  <label>Dot Effect</label>
+                  <select
+                    id="favDotEffect"
+                    class="select"
+                    onchange="setCard('fav', 'dotEffect', this.value)"
+                  >
+                    <option value="none">Solid</option>
+                    <option value="glow">Soft Glow</option>
+                    <option value="pulse">Online Pulse</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label>Online Color</label>
+                    <div class="color-input-wrap">
+                      <input
+                        type="color"
+                        id="favDotOnline"
+                        oninput="setCard('fav', 'dotOnline', this.value)"
+                      />
+                      <span id="favDotOnlineHex">#22C55E</span>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>Offline Color</label>
+                    <div class="color-input-wrap">
+                      <input
+                        type="color"
+                        id="favDotOffline"
+                        oninput="setCard('fav', 'dotOffline', this.value)"
+                      />
+                      <span id="favDotOfflineHex">#EF4444</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- TAB 3: SHORTCUT CARDS DESIGN -->
@@ -2643,6 +3049,162 @@
                   id="scShowPill"
                   onchange="setCard('shortcut', 'showPill', this.checked)"
                 />
+              </div>
+            </div>
+            <div class="ctrl-card">
+              <div class="ctrl-card-title">Shortcut Card Look &amp; Feel</div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Card Surface</label>
+                  <select
+                    id="scCardStyle"
+                    class="select"
+                    onchange="setCard('shortcut', 'cardStyle', this.value)"
+                  >
+                    <option value="inherit">Inherit Global</option>
+                    <option value="default">Default</option>
+                    <option value="glass">Frosted Glass</option>
+                    <option value="bordered">Outlined</option>
+                    <option value="elevated">Soft Elevated</option>
+                    <option value="flat">Clean Flat</option>
+                    <option value="gradient">Subtle Gradient</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Icon Style</label>
+                  <select
+                    id="scIconStyle"
+                    class="select"
+                    onchange="setCard('shortcut', 'iconStyle', this.value)"
+                  >
+                    <option value="soft">Soft Box (Default)</option>
+                    <option value="solid">Solid Fill</option>
+                    <option value="circle">Soft Circle</option>
+                    <option value="outline">Outlined</option>
+                    <option value="plain">Plain Icon</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Corner Shape</label>
+                  <select
+                    id="scShape"
+                    class="select"
+                    onchange="setCard('shortcut', 'shape', this.value)"
+                  >
+                    <option value="inherit">Inherit Global</option>
+                    <option value="sharp">Sharp (6px)</option>
+                    <option value="rounded">Rounded (14px)</option>
+                    <option value="soft">Soft (22px)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Card Spacing</label>
+                  <select
+                    id="scGap"
+                    class="select"
+                    onchange="setCard('shortcut', 'gap', this.value)"
+                  >
+                    <option value="tight">Tight</option>
+                    <option value="normal">Normal (Default)</option>
+                    <option value="wide">Wide</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Hover Effect</label>
+                  <select
+                    id="scHover"
+                    class="select"
+                    onchange="setCard('shortcut', 'hoverEffect', this.value)"
+                  >
+                    <option value="none">None</option>
+                    <option value="lift">Lift Up</option>
+                    <option value="glow">Color Glow</option>
+                    <option value="border">Highlight Border</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Title Size</label>
+                  <select
+                    id="scTitleSize"
+                    class="select"
+                    onchange="setCard('shortcut', 'titleSize', this.value)"
+                  >
+                    <option value="sm">Compact</option>
+                    <option value="md">Normal (Default)</option>
+                    <option value="lg">Large</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="ctrl-card">
+              <div class="ctrl-card-title">Shortcuts Status Dot</div>
+              <div class="field">
+                <label>Dot Styling Mode</label>
+                <select
+                  id="scDotMode"
+                  class="select"
+                  onchange="setCard('shortcut', 'dotMode', this.value)"
+                >
+                  <option value="inherit">Inherit Global</option>
+                  <option value="custom">Custom for Shortcuts</option>
+                </select>
+              </div>
+              <div id="scDotCustomWrap" style="display: none">
+                <div class="field">
+                  <label>
+                    <span>Dot Size</span>
+                    <strong id="scDotSizeVal">8px</strong>
+                  </label>
+                  <input
+                    type="range"
+                    id="scDotSize"
+                    min="4"
+                    max="16"
+                    step="1"
+                    oninput="setCard('shortcut', 'dotSize', Number(this.value))"
+                  />
+                </div>
+                <div class="field">
+                  <label>Dot Effect</label>
+                  <select
+                    id="scDotEffect"
+                    class="select"
+                    onchange="setCard('shortcut', 'dotEffect', this.value)"
+                  >
+                    <option value="none">Solid</option>
+                    <option value="glow">Soft Glow</option>
+                    <option value="pulse">Online Pulse</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label>Online Color</label>
+                    <div class="color-input-wrap">
+                      <input
+                        type="color"
+                        id="scDotOnline"
+                        oninput="setCard('shortcut', 'dotOnline', this.value)"
+                      />
+                      <span id="scDotOnlineHex">#22C55E</span>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>Offline Color</label>
+                    <div class="color-input-wrap">
+                      <input
+                        type="color"
+                        id="scDotOffline"
+                        oninput="setCard('shortcut', 'dotOffline', this.value)"
+                      />
+                      <span id="scDotOfflineHex">#EF4444</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -2831,6 +3393,162 @@
                 />
               </div>
             </div>
+            <div class="ctrl-card">
+              <div class="ctrl-card-title">Device Card Look &amp; Feel</div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Card Surface</label>
+                  <select
+                    id="grpCardStyle"
+                    class="select"
+                    onchange="setCard('group', 'cardStyle', this.value)"
+                  >
+                    <option value="inherit">Inherit Global</option>
+                    <option value="default">Default</option>
+                    <option value="glass">Frosted Glass</option>
+                    <option value="bordered">Outlined</option>
+                    <option value="elevated">Soft Elevated</option>
+                    <option value="flat">Clean Flat</option>
+                    <option value="gradient">Subtle Gradient</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Icon Style</label>
+                  <select
+                    id="grpIconStyle"
+                    class="select"
+                    onchange="setCard('group', 'iconStyle', this.value)"
+                  >
+                    <option value="soft">Soft Box (Default)</option>
+                    <option value="solid">Solid Fill</option>
+                    <option value="circle">Soft Circle</option>
+                    <option value="outline">Outlined</option>
+                    <option value="plain">Plain Icon</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Corner Shape</label>
+                  <select
+                    id="grpShape"
+                    class="select"
+                    onchange="setCard('group', 'shape', this.value)"
+                  >
+                    <option value="inherit">Inherit Global</option>
+                    <option value="sharp">Sharp (6px)</option>
+                    <option value="rounded">Rounded (14px)</option>
+                    <option value="soft">Soft (22px)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Card Spacing</label>
+                  <select
+                    id="grpGap"
+                    class="select"
+                    onchange="setCard('group', 'gap', this.value)"
+                  >
+                    <option value="tight">Tight</option>
+                    <option value="normal">Normal (Default)</option>
+                    <option value="wide">Wide</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label>Hover Effect</label>
+                  <select
+                    id="grpHover"
+                    class="select"
+                    onchange="setCard('group', 'hoverEffect', this.value)"
+                  >
+                    <option value="none">None</option>
+                    <option value="lift">Lift Up</option>
+                    <option value="glow">Color Glow</option>
+                    <option value="border">Highlight Border</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Title Size</label>
+                  <select
+                    id="grpTitleSize"
+                    class="select"
+                    onchange="setCard('group', 'titleSize', this.value)"
+                  >
+                    <option value="sm">Compact</option>
+                    <option value="md">Normal (Default)</option>
+                    <option value="lg">Large</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="ctrl-card">
+              <div class="ctrl-card-title">Groups Status Dot</div>
+              <div class="field">
+                <label>Dot Styling Mode</label>
+                <select
+                  id="grpDotMode"
+                  class="select"
+                  onchange="setCard('group', 'dotMode', this.value)"
+                >
+                  <option value="inherit">Inherit Global</option>
+                  <option value="custom">Custom for Groups</option>
+                </select>
+              </div>
+              <div id="grpDotCustomWrap" style="display: none">
+                <div class="field">
+                  <label>
+                    <span>Dot Size</span>
+                    <strong id="grpDotSizeVal">8px</strong>
+                  </label>
+                  <input
+                    type="range"
+                    id="grpDotSize"
+                    min="4"
+                    max="16"
+                    step="1"
+                    oninput="setCard('group', 'dotSize', Number(this.value))"
+                  />
+                </div>
+                <div class="field">
+                  <label>Dot Effect</label>
+                  <select
+                    id="grpDotEffect"
+                    class="select"
+                    onchange="setCard('group', 'dotEffect', this.value)"
+                  >
+                    <option value="none">Solid</option>
+                    <option value="glow">Soft Glow</option>
+                    <option value="pulse">Online Pulse</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label>Online Color</label>
+                    <div class="color-input-wrap">
+                      <input
+                        type="color"
+                        id="grpDotOnline"
+                        oninput="setCard('group', 'dotOnline', this.value)"
+                      />
+                      <span id="grpDotOnlineHex">#22C55E</span>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>Offline Color</label>
+                    <div class="color-input-wrap">
+                      <input
+                        type="color"
+                        id="grpDotOffline"
+                        oninput="setCard('group', 'dotOffline', this.value)"
+                      />
+                      <span id="grpDotOfflineHex">#EF4444</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </aside>
@@ -2965,6 +3683,7 @@
           {
             id: "sd2",
             name: "ESP LED Studio",
+            online: false,
             ip: "192.168.0.60",
             note: "MAX7219 Matrix + Audio",
             groups: ["sg1"],
@@ -3000,6 +3719,7 @@
           {
             id: "ss2",
             name: "BLDC Fan",
+            online: false,
             icon: "fan",
             color: "#38bdf8",
             groups: ["sg1"],
@@ -3038,6 +3758,7 @@
           {
             id: "sf3",
             name: "Living Bundle",
+            online: false,
             icon: "chip",
             color: "#a855f7",
             deviceIds: ["sd1", "sd2"],
@@ -3054,6 +3775,10 @@
           cardStyle: "default",
           radius: 14,
           maxWidth: 1280,
+          dotSize: 8,
+          dotEffect: "none",
+          dotOnline: "#22c55e",
+          dotOffline: "#ef4444",
           header: {
             style: "glass",
             padding: "md",
@@ -3101,6 +3826,18 @@
             colsDesktop: 0,
             colsMobile: 1,
             accentPos: "left",
+            onStyle: "tint",
+            cardStyle: "inherit",
+            iconStyle: "soft",
+            shape: "inherit",
+            gap: "normal",
+            hoverEffect: "lift",
+            titleSize: "md",
+            dotMode: "inherit",
+            dotSize: 8,
+            dotEffect: "none",
+            dotOnline: "#22c55e",
+            dotOffline: "#ef4444",
             colorMode: "item",
             customColor: "#fbbf24",
             showIcon: true,
@@ -3116,6 +3853,17 @@
             colsMobile: 1,
             accentPos: "left",
             onStyle: "tint",
+            cardStyle: "inherit",
+            iconStyle: "soft",
+            shape: "inherit",
+            gap: "normal",
+            hoverEffect: "lift",
+            titleSize: "md",
+            dotMode: "inherit",
+            dotSize: 8,
+            dotEffect: "none",
+            dotOnline: "#22c55e",
+            dotOffline: "#ef4444",
             colorMode: "item",
             customColor: "#38bdf8",
             showIcon: true,
@@ -3131,6 +3879,17 @@
             colsDesktop: 0,
             colsMobile: 1,
             accentPos: "top",
+            cardStyle: "inherit",
+            iconStyle: "soft",
+            shape: "inherit",
+            gap: "normal",
+            hoverEffect: "lift",
+            titleSize: "md",
+            dotMode: "inherit",
+            dotSize: 8,
+            dotEffect: "none",
+            dotOnline: "#22c55e",
+            dotOffline: "#ef4444",
             colorMode: "item",
             customColor: "#38bdf8",
             showIcon: true,
@@ -3733,9 +4492,27 @@
         ui.activePreset = "custom";
         if (key === "radius")
           document.getElementById("radiusVal").textContent = `${val}px`;
+        if (key === "dotSize")
+          document.getElementById("uiDotSizeVal").textContent = `${val}px`;
+        if (key === "dotOnline")
+          document.getElementById("uiDotOnlineHex").textContent = val;
+        if (key === "dotOffline")
+          document.getElementById("uiDotOfflineHex").textContent = val;
         syncActivePresetUI();
         markDirty();
         renderPreview();
+      }
+
+      function resetGlobalDotDefaults() {
+        ui.dotSize = 8;
+        ui.dotEffect = "none";
+        ui.dotOnline = "#22c55e";
+        ui.dotOffline = "#ef4444";
+        ui.activePreset = "custom";
+        syncControlsFromState();
+        markDirty();
+        renderPreview();
+        showToast("Global status dot reset");
       }
 
       function setHeader(key, val) {
@@ -3824,6 +4601,19 @@
         ui[section][key] = val;
         ui.activePreset = "custom";
         if (key === "colorMode") syncColorModeVisibility();
+        const p = { fav: "fav", shortcut: "sc", group: "grp" }[section];
+        if (p) {
+          if (key === "dotMode") {
+            document.getElementById(`${p}DotCustomWrap`).style.display =
+              val === "custom" ? "block" : "none";
+          }
+          if (key === "dotSize")
+            document.getElementById(`${p}DotSizeVal`).textContent = `${val}px`;
+          if (key === "dotOnline")
+            document.getElementById(`${p}DotOnlineHex`).textContent = val;
+          if (key === "dotOffline")
+            document.getElementById(`${p}DotOfflineHex`).textContent = val;
+        }
         if (key === "showAddr" && section === "group") {
           config.settings.showIpOnCard = val;
         }
@@ -3874,6 +4664,29 @@
           ui.shortcut.colorMode === "custom" ? "flex" : "none";
         document.getElementById("grpCustomColorWrap").style.display =
           ui.group.colorMode === "custom" ? "flex" : "none";
+      }
+
+      function syncSectionLookAndDot(prefix, cfg) {
+        document.getElementById(`${prefix}CardStyle`).value = cfg.cardStyle;
+        document.getElementById(`${prefix}IconStyle`).value = cfg.iconStyle;
+        document.getElementById(`${prefix}Shape`).value = cfg.shape;
+        document.getElementById(`${prefix}Gap`).value = cfg.gap;
+        document.getElementById(`${prefix}Hover`).value = cfg.hoverEffect;
+        document.getElementById(`${prefix}TitleSize`).value = cfg.titleSize;
+
+        document.getElementById(`${prefix}DotMode`).value = cfg.dotMode;
+        document.getElementById(`${prefix}DotSize`).value = cfg.dotSize;
+        document.getElementById(`${prefix}DotSizeVal`).textContent =
+          `${cfg.dotSize}px`;
+        document.getElementById(`${prefix}DotEffect`).value = cfg.dotEffect;
+        document.getElementById(`${prefix}DotOnline`).value = cfg.dotOnline;
+        document.getElementById(`${prefix}DotOnlineHex`).textContent =
+          cfg.dotOnline;
+        document.getElementById(`${prefix}DotOffline`).value = cfg.dotOffline;
+        document.getElementById(`${prefix}DotOfflineHex`).textContent =
+          cfg.dotOffline;
+        document.getElementById(`${prefix}DotCustomWrap`).style.display =
+          cfg.dotMode === "custom" ? "block" : "none";
       }
 
       function syncControlsFromState() {
@@ -4015,6 +4828,21 @@
           "setGrpCustomColor",
         );
 
+        // Global Status Dot
+        document.getElementById("uiDotSize").value = ui.dotSize;
+        document.getElementById("uiDotSizeVal").textContent = `${ui.dotSize}px`;
+        document.getElementById("uiDotEffect").value = ui.dotEffect;
+        document.getElementById("uiDotOnline").value = ui.dotOnline;
+        document.getElementById("uiDotOnlineHex").textContent = ui.dotOnline;
+        document.getElementById("uiDotOffline").value = ui.dotOffline;
+        document.getElementById("uiDotOfflineHex").textContent = ui.dotOffline;
+
+        // Section Look & Feel + Status Dot Overrides
+        document.getElementById("favOnStyle").value = ui.fav.onStyle;
+        syncSectionLookAndDot("fav", ui.fav);
+        syncSectionLookAndDot("sc", ui.shortcut);
+        syncSectionLookAndDot("grp", ui.group);
+
         syncColorModeVisibility();
         syncActivePresetUI();
       }
@@ -4147,6 +4975,35 @@
         return `--cols-desk:${desk};--cols-mob:${mob}`;
       }
 
+      function sectionGridAttrs(cfg, minPx) {
+        let style = colsStyle(cfg.colsDesktop, cfg.colsMobile, minPx);
+        if (cfg.dotMode === "custom") {
+          style += `;--dot-size:${cfg.dotSize}px;--dot-online:${escapeHtml(cfg.dotOnline)};--dot-offline:${escapeHtml(cfg.dotOffline)}`;
+        }
+        const attrs = [
+          `data-layout="${cfg.layout}"`,
+          `data-size="${cfg.size}"`,
+          `data-accent-pos="${cfg.accentPos}"`,
+          `data-icon-style="${cfg.iconStyle}"`,
+          `data-gap="${cfg.gap}"`,
+          `data-hover="${cfg.hoverEffect}"`,
+          `data-title-size="${cfg.titleSize}"`,
+        ];
+        if (cfg.cardStyle && cfg.cardStyle !== "inherit") {
+          attrs.push(`data-card-style="${cfg.cardStyle}"`);
+        }
+        if (cfg.shape && cfg.shape !== "inherit") {
+          attrs.push(`data-shape="${cfg.shape}"`);
+        }
+        if (cfg.onStyle) {
+          attrs.push(`data-on-style="${cfg.onStyle}"`);
+        }
+        if (cfg.dotMode === "custom") {
+          attrs.push(`data-dot-effect="${cfg.dotEffect}"`);
+        }
+        return `${attrs.join(" ")} style="${style}"`;
+      }
+
       function togglePreviewShortcut(id) {
         previewSwitchStates[id] = !previewSwitchStates[id];
         renderPreview();
@@ -4159,7 +5016,8 @@
         renderPreview();
       }
 
-      function renderPreviewShortcutCard(sc, cfg, isFav = false) {
+      function renderPreviewShortcutCard(sc, cfg, isFav = false, idx = 0) {
+        const isOnline = sc.online !== undefined ? sc.online : idx % 3 !== 1;
         const isOn = !!previewSwitchStates[sc.id];
         const color =
           cfg.colorMode === "custom" ? cfg.customColor : sc.color || "#38bdf8";
@@ -4169,7 +5027,7 @@
               ${cfg.showIcon ? `<div class="pv-sc-ico">${svgIcon(sc.icon || "switch", 18)}</div>` : ""}
               <div style="min-width:0">
                 <div class="pv-sc-title">
-                  ${cfg.showDot ? `<span class="dot online"></span>` : ""}
+                  ${cfg.showDot ? `<span class="dot ${isOnline ? "online" : "offline"}"></span>` : ""}
                   <span class="txt">${escapeHtml(sc.name)}</span>
                 </div>
               </div>
@@ -4182,7 +5040,8 @@
         `;
       }
 
-      function renderPreviewDeviceCard(dev) {
+      function renderPreviewDeviceCard(dev, idx = 0) {
+        const isOnline = dev.online !== undefined ? dev.online : idx % 3 !== 1;
         const g = ui.group;
         const color =
           g.colorMode === "custom"
@@ -4196,7 +5055,7 @@
               ${g.showIcon ? `<div class="pv-dev-ico">${svgIcon(dev.icon || "chip", 20)}</div>` : ""}
               <div class="pv-dev-info">
                 <div class="pv-dev-title-row">
-                  ${g.showDot ? `<span class="dot online"></span>` : ""}
+                  ${g.showDot ? `<span class="dot ${isOnline ? "online" : "offline"}"></span>` : ""}
                   <div class="pv-dev-name">${escapeHtml(dev.name)}</div>
                 </div>
                 ${g.showNote ? `<div class="pv-dev-meta">${escapeHtml(dev.note || "ESP32 Node")}</div>` : ""}
@@ -4226,6 +5085,10 @@
           "--pv-max-w",
           ui.maxWidth ? `${ui.maxWidth}px` : "100%",
         );
+        frame.setAttribute("data-dot-effect", ui.dotEffect || "none");
+        frame.style.setProperty("--dot-size", `${ui.dotSize || 8}px`);
+        frame.style.setProperty("--dot-online", ui.dotOnline || "#22c55e");
+        frame.style.setProperty("--dot-offline", ui.dotOffline || "#ef4444");
 
         const data = getPreviewDataset();
         const title = config.settings.title || "ACCESS POINT";
@@ -4320,7 +5183,7 @@
 
         // Favorites Section
         const favCards = data.favorites
-          .map((fav) => {
+          .map((fav, idx) => {
             const color =
               ui.fav.colorMode === "custom"
                 ? ui.fav.customColor
@@ -4337,10 +5200,13 @@
                 { ...sc, name: fav.name || sc.name, color },
                 ui.fav,
                 true,
+                idx,
               );
             }
             const devId = fav.deviceIds?.[0];
             const dev = devId ? data.devices.find((d) => d.id === devId) : null;
+            const isOnline =
+              fav.online !== undefined ? fav.online : idx % 3 !== 1;
             const subTxt = dev
               ? dev.ip || dev.mdns
               : `${(fav.deviceIds?.length || 0) + (fav.shortcutIds?.length || 0)} linked items`;
@@ -4350,7 +5216,7 @@
                   ${ui.fav.showIcon ? `<div class="pv-sc-ico">${svgIcon(fav.icon || "chip", 18)}</div>` : ""}
                   <div style="min-width:0">
                     <div class="pv-sc-title">
-                      ${ui.fav.showDot ? `<span class="dot online"></span>` : ""}
+                      ${ui.fav.showDot ? `<span class="dot ${isOnline ? "online" : "offline"}"></span>` : ""}
                       <span class="txt">${escapeHtml(fav.name)}</span>
                     </div>
                     ${ui.fav.showSub ? `<div class="pv-sc-sub">${escapeHtml(subTxt)}</div>` : ""}
@@ -4365,12 +5231,7 @@
         sections.favorites = `
           <div>
             <div class="pv-sec-label"><span style="color:var(--star)">★</span> Favorites</div>
-            <div class="pv-sc-grid"
-              data-layout="${ui.fav.layout}"
-              data-size="${ui.fav.size}"
-              data-accent-pos="${ui.fav.accentPos}"
-              data-on-style="${ui.shortcut.onStyle}"
-              style="${colsStyle(ui.fav.colsDesktop, ui.fav.colsMobile, 200)}">
+            <div class="pv-sc-grid" ${sectionGridAttrs(ui.fav, 200)}>
               ${favCards}
             </div>
           </div>
@@ -4380,13 +5241,8 @@
         sections.shortcuts = `
           <div>
             <div class="pv-sec-label"><span style="color:var(--accent)">⚡</span> Shortcut Buttons</div>
-            <div class="pv-sc-grid"
-              data-layout="${ui.shortcut.layout}"
-              data-size="${ui.shortcut.size}"
-              data-accent-pos="${ui.shortcut.accentPos}"
-              data-on-style="${ui.shortcut.onStyle}"
-              style="${colsStyle(ui.shortcut.colsDesktop, ui.shortcut.colsMobile, 200)}">
-              ${data.shortcuts.map((s) => renderPreviewShortcutCard(s, ui.shortcut)).join("")}
+            <div class="pv-sc-grid" ${sectionGridAttrs(ui.shortcut, 200)}>
+              ${data.shortcuts.map((s, idx) => renderPreviewShortcutCard(s, ui.shortcut, false, idx)).join("")}
             </div>
           </div>
         `;
@@ -4413,12 +5269,8 @@
                   ${ui.group.collapsible ? `<span style="margin-left:auto;font-size:0.75rem;color:var(--text-muted)">${isCollapsed ? "▸" : "▾"}</span>` : ""}
                 </div>
                 <div class="pv-group-body">
-                  <div class="pv-dev-grid"
-                    data-layout="${ui.group.layout}"
-                    data-size="${ui.group.size}"
-                    data-accent-pos="${ui.group.accentPos}"
-                    style="${colsStyle(ui.group.colsDesktop, ui.group.colsMobile, 245)}">
-                    ${devs.map(renderPreviewDeviceCard).join("")}
+                  <div class="pv-dev-grid" ${sectionGridAttrs(ui.group, 245)}>
+                    ${devs.map((d, idx) => renderPreviewDeviceCard(d, idx)).join("")}
                   </div>
                 </div>
               </div>
