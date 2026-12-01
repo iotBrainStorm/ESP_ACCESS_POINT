@@ -1869,7 +1869,7 @@
         <a href="config.html" class="back-btn">&larr; Config</a>
         <div class="studio-title">
           <span>Layout Studio</span>
-          <span class="badge" id="nvsBadge">0.0 KB / 16 KB</span>
+          <span class="badge" id="nvsBadge">0.0 KB / 512 KB</span>
         </div>
       </div>
 
@@ -3634,7 +3634,7 @@
 
     <script>
       const STORAGE_KEY = "esp_iot_hub_config_v1";
-      const NVS_MAX_BYTES = 16384;
+      let NVS_MAX_BYTES = 524288;
 
       const SWATCHES = [
         "#38bdf8",
@@ -3980,8 +3980,9 @@
 
       function updateNvsBadge() {
         const bytes = new TextEncoder().encode(JSON.stringify(config)).length;
+        const maxKb = Math.round(NVS_MAX_BYTES / 1024);
         const el = document.getElementById("nvsBadge");
-        el.textContent = `${(bytes / 1024).toFixed(1)} KB / 16 KB`;
+        el.textContent = `${(bytes / 1024).toFixed(1)} KB / ${maxKb} KB`;
         el.style.color =
           bytes > NVS_MAX_BYTES * 0.88 ? "var(--err)" : "var(--text-muted)";
       }
@@ -4361,6 +4362,10 @@
             const stRes = await fetch("/api/status", { cache: "no-store" });
             if (stRes.ok) {
               const stData = await stRes.json();
+              if (Number(stData.maxConfigBytes) > 0) {
+                NVS_MAX_BYTES = Number(stData.maxConfigBytes);
+                updateNvsBadge();
+              }
               const lockRaw = JSON.parse(
                 localStorage.getItem(LOCKOUT_STORAGE_KEY) || "{}",
               );
@@ -5306,13 +5311,16 @@
 
         const bytes = new TextEncoder().encode(JSON.stringify(config)).length;
         if (bytes > NVS_MAX_BYTES) {
-          return showToast("Error: Config exceeds 16KB NVS limit!");
+          return showToast(
+            `Error: Config exceeds ${Math.round(NVS_MAX_BYTES / 1024)}KB limit!`,
+          );
         }
 
         const btn = document.getElementById("saveLayoutBtn");
         btn.disabled = true;
         btn.textContent = "Saving...";
 
+        localStorage.removeItem("hub_view_mode");
         localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 
         try {

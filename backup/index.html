@@ -358,17 +358,18 @@
       .dot {
         display: inline-block;
         vertical-align: middle;
-        width: 8px;
-        height: 8px;
+        width: var(--dot-size, 8px);
+        height: var(--dot-size, 8px);
         border-radius: 50%;
         background: var(--text-muted);
         flex-shrink: 0;
+        transition: 0.15s ease;
       }
       .dot.online {
-        background: var(--ok);
+        background: var(--dot-online, var(--ok));
       }
       .dot.offline {
-        background: var(--err);
+        background: var(--dot-offline, var(--err));
       }
       .dot.checking {
         background: var(--warn);
@@ -822,7 +823,7 @@
         background: var(--sc-color, var(--ok));
       }
 
-      .shortcut-card:hover {
+      .shortcut-grid:not([data-hover]) .shortcut-card:hover {
         transform: translateY(-1px);
         border-color: var(--sc-color, var(--accent));
       }
@@ -995,7 +996,7 @@
         background: var(--card-accent, var(--accent));
       }
 
-      .card:hover {
+      .device-grid:not([data-hover]) .card:hover {
         transform: translateY(-1px);
         background: var(--card-hover);
         border-color: var(--card-accent, var(--accent));
@@ -1681,8 +1682,8 @@
       }
 
       /* ==========================================================================
-   7. DYNAMIC HOME LAYOUT STUDIO OVERRIDES
-   ========================================================================== */
+        7. DYNAMIC HOME LAYOUT STUDIO OVERRIDES
+      ========================================================================== */
       .topbar-inner,
       .container,
       .footer-inner {
@@ -1694,28 +1695,116 @@
         flex-direction: column;
       }
 
-      /* Global Card Surface Styles */
+      /* Status Dot Effects (Global + Per-Section Overrides) */
+      @keyframes dotPulse {
+        0% {
+          box-shadow: 0 0 0 0
+            color-mix(in srgb, var(--dot-online, var(--ok)) 65%, transparent);
+        }
+        70% {
+          box-shadow: 0 0 0 6px transparent;
+        }
+        100% {
+          box-shadow: 0 0 0 0 transparent;
+        }
+      }
+
+      body[data-dot-effect="glow"] .dot.online,
+      .shortcut-grid[data-dot-effect="glow"] .dot.online,
+      .device-grid[data-dot-effect="glow"] .dot.online {
+        animation: none;
+        box-shadow: 0 0 8px var(--dot-online, var(--ok));
+      }
+      body[data-dot-effect="glow"] .dot.offline,
+      .shortcut-grid[data-dot-effect="glow"] .dot.offline,
+      .device-grid[data-dot-effect="glow"] .dot.offline {
+        animation: none;
+        box-shadow: 0 0 8px var(--dot-offline, var(--err));
+      }
+      body[data-dot-effect="pulse"] .dot.online,
+      .shortcut-grid[data-dot-effect="pulse"] .dot.online,
+      .device-grid[data-dot-effect="pulse"] .dot.online {
+        box-shadow: none;
+        animation: dotPulse 1.8s infinite;
+      }
+      body[data-dot-effect="pulse"] .dot.offline,
+      .shortcut-grid[data-dot-effect="pulse"] .dot.offline,
+      .device-grid[data-dot-effect="pulse"] .dot.offline {
+        box-shadow: none;
+        animation: none;
+      }
+      body[data-dot-effect="none"] .dot.online,
+      body[data-dot-effect="none"] .dot.offline,
+      .shortcut-grid[data-dot-effect="none"] .dot.online,
+      .shortcut-grid[data-dot-effect="none"] .dot.offline,
+      .device-grid[data-dot-effect="none"] .dot.online,
+      .device-grid[data-dot-effect="none"] .dot.offline {
+        box-shadow: none;
+        animation: none;
+      }
+
+      /* Card Surface Styles (Global + Per-Section Overrides) */
       body[data-card-style="glass"] .shortcut-card,
-      body[data-card-style="glass"] .card {
+      body[data-card-style="glass"] .card,
+      .shortcut-grid[data-card-style="glass"] .shortcut-card,
+      .device-grid[data-card-style="glass"] .card {
         background: color-mix(in srgb, var(--card) 62%, transparent);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
-        border-color: color-mix(in srgb, var(--text) 14%, transparent);
+        border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+        box-shadow: var(--shadow);
       }
       body[data-card-style="bordered"] .shortcut-card,
-      body[data-card-style="bordered"] .card {
+      body[data-card-style="bordered"] .card,
+      .shortcut-grid[data-card-style="bordered"] .shortcut-card,
+      .device-grid[data-card-style="bordered"] .card {
         background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border: 1.5px solid var(--border);
         box-shadow: none;
-        border-width: 1.5px;
       }
       body[data-card-style="elevated"] .shortcut-card,
-      body[data-card-style="elevated"] .card {
-        border-color: transparent;
+      body[data-card-style="elevated"] .card,
+      .shortcut-grid[data-card-style="elevated"] .shortcut-card,
+      .device-grid[data-card-style="elevated"] .card {
+        background: var(--card);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border: 1px solid transparent;
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
       }
       body[data-card-style="flat"] .shortcut-card,
-      body[data-card-style="flat"] .card {
+      body[data-card-style="flat"] .card,
+      .shortcut-grid[data-card-style="flat"] .shortcut-card,
+      .device-grid[data-card-style="flat"] .card {
+        background: var(--card);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border: 1px solid var(--border);
         box-shadow: none;
+      }
+      body[data-card-style="gradient"] .shortcut-card,
+      body[data-card-style="gradient"] .card,
+      .shortcut-grid[data-card-style="gradient"] .shortcut-card,
+      .device-grid[data-card-style="gradient"] .card {
+        background: linear-gradient(
+          145deg,
+          color-mix(in srgb, var(--card) 90%, var(--accent) 10%),
+          var(--card)
+        );
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+        box-shadow: var(--shadow);
+      }
+      .shortcut-grid[data-card-style="default"] .shortcut-card,
+      .device-grid[data-card-style="default"] .card {
+        background: var(--card);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
       }
 
       /* Dynamic Columns (Desktop & Mobile) */
@@ -1796,6 +1885,11 @@
           var(--sc-color, var(--accent)) 12%,
           var(--card)
         );
+        border-color: color-mix(
+          in srgb,
+          var(--sc-color, var(--accent)) 35%,
+          var(--border)
+        );
       }
       .device-grid[data-accent-pos="left"] .card::before {
         right: auto;
@@ -1807,6 +1901,19 @@
         background: color-mix(
           in srgb,
           var(--card-accent, var(--accent)) 10%,
+          var(--card)
+        );
+        border-color: color-mix(
+          in srgb,
+          var(--card-accent, var(--accent)) 35%,
+          var(--border)
+        );
+      }
+      .shortcut-grid .shortcut-card.on {
+        border-color: var(--sc-color, var(--ok));
+        background: color-mix(
+          in srgb,
+          var(--sc-color, var(--ok)) 12%,
           var(--card)
         );
       }
@@ -1834,6 +1941,9 @@
       }
 
       /* Size Variants */
+      .shortcut-grid[data-size="sm"] {
+        gap: 8px;
+      }
       .shortcut-grid[data-size="sm"] .shortcut-card {
         padding: 8px 10px;
       }
@@ -1844,6 +1954,9 @@
       .shortcut-grid[data-size="sm"] .sc-title {
         font-size: 0.82rem;
       }
+      .shortcut-grid[data-size="lg"] {
+        gap: 14px;
+      }
       .shortcut-grid[data-size="lg"] .shortcut-card {
         padding: 16px 18px;
       }
@@ -1851,7 +1964,13 @@
         width: 44px;
         height: 44px;
       }
+      .shortcut-grid[data-size="lg"] .sc-title {
+        font-size: 0.98rem;
+      }
 
+      .device-grid[data-size="sm"] {
+        gap: 9px;
+      }
       .device-grid[data-size="sm"] .card {
         padding: 9px 11px;
         gap: 8px;
@@ -1863,6 +1982,9 @@
       .device-grid[data-size="sm"] .dev-name {
         font-size: 0.86rem;
       }
+      .device-grid[data-size="lg"] {
+        gap: 16px;
+      }
       .device-grid[data-size="lg"] .card {
         padding: 18px;
         gap: 14px;
@@ -1871,8 +1993,27 @@
         width: 48px;
         height: 48px;
       }
+      .device-grid[data-size="lg"] .dev-name {
+        font-size: 1.04rem;
+      }
 
-      /* Device Tile Layout & Ping Latency Badge */
+      /* Device Compact & Tile Layouts */
+      .device-grid[data-layout="compact"]:not(.list-view) .card {
+        flex-direction: row;
+        align-items: center;
+        padding: 9px 12px;
+      }
+      .device-grid[data-layout="compact"]:not(.list-view) .card-top {
+        flex: 1;
+        align-items: center;
+        min-width: 0;
+      }
+      .device-grid[data-layout="compact"]:not(.list-view) .card-bottom {
+        border-top: none;
+        padding-top: 0;
+        margin-left: auto;
+        flex-shrink: 0;
+      }
       .device-grid[data-layout="tile"]:not(.list-view) .card {
         align-items: center;
         text-align: center;
@@ -1907,8 +2048,97 @@
       .device-grid[data-layout="tile"]:not(.list-view) .card-links {
         margin-left: 0;
         justify-content: center;
-        /* width: 100%; */
       }
+
+      /* Per-Section Look & Feel: Icon Style, Shape, Spacing, Hover, Title Size */
+      .shortcut-grid[data-icon-style="solid"] .sc-icon {
+        background: var(--sc-color, var(--accent));
+        color: #031525;
+      }
+      .device-grid[data-icon-style="solid"] .dev-icon {
+        background: var(--card-accent, var(--accent));
+        color: #031525;
+      }
+      .shortcut-grid[data-icon-style="circle"] .sc-icon,
+      .device-grid[data-icon-style="circle"] .dev-icon {
+        border-radius: 50%;
+      }
+      .shortcut-grid[data-icon-style="outline"] .sc-icon {
+        background: transparent;
+        border: 1.5px solid var(--sc-color, var(--accent));
+      }
+      .device-grid[data-icon-style="outline"] .dev-icon {
+        background: transparent;
+        border: 1.5px solid var(--card-accent, var(--accent));
+      }
+      .shortcut-grid[data-icon-style="plain"] .sc-icon,
+      .device-grid[data-icon-style="plain"] .dev-icon {
+        background: transparent;
+        border: none;
+        width: auto;
+        height: auto;
+        padding: 2px;
+      }
+
+      .shortcut-grid[data-shape="sharp"]:not([data-layout="pill"])
+        .shortcut-card,
+      .device-grid[data-shape="sharp"] .card {
+        border-radius: 6px;
+      }
+      .shortcut-grid[data-shape="rounded"]:not([data-layout="pill"])
+        .shortcut-card,
+      .device-grid[data-shape="rounded"] .card {
+        border-radius: 14px;
+      }
+      .shortcut-grid[data-shape="soft"]:not([data-layout="pill"])
+        .shortcut-card,
+      .device-grid[data-shape="soft"] .card {
+        border-radius: 22px;
+      }
+
+      .shortcut-grid[data-gap="tight"],
+      .device-grid[data-gap="tight"] {
+        gap: 6px !important;
+      }
+      .shortcut-grid[data-gap="wide"],
+      .device-grid[data-gap="wide"] {
+        gap: 20px !important;
+      }
+
+      .shortcut-grid[data-hover="lift"] .shortcut-card:hover,
+      .device-grid[data-hover="lift"] .card:hover {
+        transform: translateY(-2px);
+        border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+      }
+      .shortcut-grid[data-hover="glow"] .shortcut-card:hover {
+        border-color: var(--sc-color, var(--accent));
+        box-shadow: 0 0 16px
+          color-mix(in srgb, var(--sc-color, var(--accent)) 35%, transparent);
+      }
+      .device-grid[data-hover="glow"] .card:hover {
+        border-color: var(--card-accent, var(--accent));
+        box-shadow: 0 0 16px
+          color-mix(in srgb, var(--card-accent, var(--accent)) 35%, transparent);
+      }
+      .shortcut-grid[data-hover="border"] .shortcut-card:hover {
+        border-color: var(--sc-color, var(--accent));
+        background: var(--card-hover);
+      }
+      .device-grid[data-hover="border"] .card:hover {
+        border-color: var(--card-accent, var(--accent));
+        background: var(--card-hover);
+      }
+
+      .shortcut-grid[data-title-size="sm"] .sc-title,
+      .device-grid[data-title-size="sm"] .dev-name {
+        font-size: 0.78rem;
+      }
+      .shortcut-grid[data-title-size="lg"] .sc-title,
+      .device-grid[data-title-size="lg"] .dev-name {
+        font-size: 1.05rem;
+      }
+
       .ping-badge {
         font-family: ui-monospace, monospace;
         font-size: 0.68rem;
@@ -2822,13 +3052,16 @@
           cardStyle: raw.cardStyle || "default",
           radius: Number(raw.radius) || 14,
           maxWidth: raw.maxWidth !== undefined ? Number(raw.maxWidth) : 1280,
+          dotSize: Number(raw.dotSize) || 8,
+          dotEffect: raw.dotEffect || "none",
+          dotOnline: raw.dotOnline || "#22c55e",
+          dotOffline: raw.dotOffline || "#ef4444",
           header: (() => {
             const rawHdr = raw.header || {};
             const allKeys = ["brand", "search", "switcher", "actions"];
             let validOrder = Array.isArray(rawHdr.order)
               ? rawHdr.order.filter((k) => allKeys.includes(k))
               : [];
-            // Backwards-compatible upgrade for older 3-item configs
             allKeys.forEach((k) => {
               if (!validOrder.includes(k)) {
                 if (k === "switcher") {
@@ -2868,7 +3101,7 @@
               switcherSize: "md",
               switcherShape: "rounded",
               switcherStyle: "default",
-              switcherLabelMode: "short", // "short" (IP/DNS) | "full" (IPv4/mDNS)
+              switcherLabelMode: "short",
               actionsNewRow: false,
               actionsAlign: "right",
               actionSize: "md",
@@ -2889,6 +3122,18 @@
             colsDesktop: 0,
             colsMobile: 1,
             accentPos: "left",
+            onStyle: "tint",
+            cardStyle: "inherit",
+            iconStyle: "soft",
+            shape: "inherit",
+            gap: "normal",
+            hoverEffect: "lift",
+            titleSize: "md",
+            dotMode: "inherit",
+            dotSize: 8,
+            dotEffect: "none",
+            dotOnline: "#22c55e",
+            dotOffline: "#ef4444",
             colorMode: "item",
             customColor: "#fbbf24",
             showIcon: true,
@@ -2905,6 +3150,17 @@
             colsMobile: 1,
             accentPos: "left",
             onStyle: "tint",
+            cardStyle: "inherit",
+            iconStyle: "soft",
+            shape: "inherit",
+            gap: "normal",
+            hoverEffect: "lift",
+            titleSize: "md",
+            dotMode: "inherit",
+            dotSize: 8,
+            dotEffect: "none",
+            dotOnline: "#22c55e",
+            dotOffline: "#ef4444",
             colorMode: "item",
             customColor: "#38bdf8",
             showIcon: true,
@@ -2921,6 +3177,17 @@
             colsDesktop: 0,
             colsMobile: 1,
             accentPos: "top",
+            cardStyle: "inherit",
+            iconStyle: "soft",
+            shape: "inherit",
+            gap: "normal",
+            hoverEffect: "lift",
+            titleSize: "md",
+            dotMode: "inherit",
+            dotSize: 8,
+            dotEffect: "none",
+            dotOnline: "#22c55e",
+            dotOffline: "#ef4444",
             colorMode: "item",
             customColor: "#38bdf8",
             showIcon: true,
@@ -2933,6 +3200,76 @@
             ...(raw.group || {}),
           },
         };
+      }
+
+      function applySectionGridProps(el, cfg, minPx) {
+        el.dataset.cols = "1";
+        el.dataset.layout = cfg.layout;
+        el.dataset.size = cfg.size;
+        el.dataset.accentPos = cfg.accentPos;
+        el.dataset.iconStyle = cfg.iconStyle;
+        el.dataset.gap = cfg.gap;
+        el.dataset.hover = cfg.hoverEffect;
+        el.dataset.titleSize = cfg.titleSize;
+
+        if (cfg.cardStyle && cfg.cardStyle !== "inherit") {
+          el.dataset.cardStyle = cfg.cardStyle;
+        } else {
+          delete el.dataset.cardStyle;
+        }
+        if (cfg.shape && cfg.shape !== "inherit") {
+          el.dataset.shape = cfg.shape;
+        } else {
+          delete el.dataset.shape;
+        }
+        if (cfg.onStyle) {
+          el.dataset.onStyle = cfg.onStyle;
+        } else {
+          delete el.dataset.onStyle;
+        }
+        if (cfg.dotMode === "custom") {
+          el.dataset.dotEffect = cfg.dotEffect;
+        } else {
+          delete el.dataset.dotEffect;
+        }
+
+        let css = gridColVars(cfg.colsDesktop, cfg.colsMobile, minPx);
+        if (cfg.dotMode === "custom") {
+          css += `;--dot-size:${cfg.dotSize}px;--dot-online:${escapeHtml(cfg.dotOnline)};--dot-offline:${escapeHtml(cfg.dotOffline)}`;
+        }
+        el.style.cssText = css;
+      }
+
+      function sectionGridAttrsHtml(cfg, minPx, extraStyle = "") {
+        let style = gridColVars(cfg.colsDesktop, cfg.colsMobile, minPx);
+        if (cfg.dotMode === "custom") {
+          style += `;--dot-size:${cfg.dotSize}px;--dot-online:${escapeHtml(cfg.dotOnline)};--dot-offline:${escapeHtml(cfg.dotOffline)}`;
+        }
+        if (extraStyle) style += `;${extraStyle}`;
+
+        const attrs = [
+          `data-cols="1"`,
+          `data-layout="${escapeHtml(cfg.layout)}"`,
+          `data-size="${escapeHtml(cfg.size)}"`,
+          `data-accent-pos="${escapeHtml(cfg.accentPos)}"`,
+          `data-icon-style="${escapeHtml(cfg.iconStyle)}"`,
+          `data-gap="${escapeHtml(cfg.gap)}"`,
+          `data-hover="${escapeHtml(cfg.hoverEffect)}"`,
+          `data-title-size="${escapeHtml(cfg.titleSize)}"`,
+        ];
+        if (cfg.cardStyle && cfg.cardStyle !== "inherit") {
+          attrs.push(`data-card-style="${escapeHtml(cfg.cardStyle)}"`);
+        }
+        if (cfg.shape && cfg.shape !== "inherit") {
+          attrs.push(`data-shape="${escapeHtml(cfg.shape)}"`);
+        }
+        if (cfg.onStyle) {
+          attrs.push(`data-on-style="${escapeHtml(cfg.onStyle)}"`);
+        }
+        if (cfg.dotMode === "custom") {
+          attrs.push(`data-dot-effect="${escapeHtml(cfg.dotEffect)}"`);
+        }
+        return `${attrs.join(" ")} style="${style}"`;
       }
 
       function gridColVars(colsDesk, colsMob, minPx) {
@@ -3503,10 +3840,7 @@
 
         // Resolve default view mode before toggling toolbar buttons
         if (!localStorage.getItem("hub_view_mode")) {
-          viewMode =
-            ui.group.layout === "compact"
-              ? "list"
-              : s.defaultViewMode || "grid";
+          viewMode = s.defaultViewMode || "grid";
         }
 
         document.documentElement.setAttribute("data-theme", s.theme || "dark");
@@ -3549,6 +3883,19 @@
           ui.maxWidth ? `${ui.maxWidth}px` : "100%",
         );
         document.body.setAttribute("data-card-style", ui.cardStyle);
+        document.body.setAttribute("data-dot-effect", ui.dotEffect || "none");
+        document.documentElement.style.setProperty(
+          "--dot-size",
+          `${ui.dotSize || 8}px`,
+        );
+        document.documentElement.style.setProperty(
+          "--dot-online",
+          ui.dotOnline || "#22c55e",
+        );
+        document.documentElement.style.setProperty(
+          "--dot-offline",
+          ui.dotOffline || "#ef4444",
+        );
 
         // Header container, children order, visibility & styles
         const hdr = ui.header;
@@ -4511,16 +4858,7 @@
 
         sec.style.display = "block";
         const uiFav = getUiLayout().fav;
-        strip.dataset.cols = "1";
-        strip.dataset.layout = uiFav.layout;
-        strip.dataset.size = uiFav.size;
-        strip.dataset.accentPos = uiFav.accentPos;
-        strip.dataset.onStyle = getUiLayout().shortcut.onStyle;
-        strip.style.cssText = gridColVars(
-          uiFav.colsDesktop,
-          uiFav.colsMobile,
-          210,
-        );
+        applySectionGridProps(strip, uiFav, 210);
 
         strip.innerHTML = visibleFavs
           .map((fav) => {
@@ -4864,16 +5202,7 @@
 
         sec.style.display = "block";
         const uiSc = getUiLayout().shortcut;
-        grid.dataset.cols = "1";
-        grid.dataset.layout = uiSc.layout;
-        grid.dataset.size = uiSc.size;
-        grid.dataset.accentPos = uiSc.accentPos;
-        grid.dataset.onStyle = uiSc.onStyle;
-        grid.style.cssText = gridColVars(
-          uiSc.colsDesktop,
-          uiSc.colsMobile,
-          210,
-        );
+        applySectionGridProps(grid, uiSc, 210);
         grid.innerHTML = filtered.map(createShortcutHtml).join("");
       }
 
@@ -4910,7 +5239,7 @@
         const uiSc = getUiLayout().shortcut;
         const isList = viewMode === "list";
         const gridClass = `device-grid ${isList ? "list-view" : ""}`;
-        const devGridAttrs = `data-cols="1" data-layout="${uiGrp.layout}" data-size="${uiGrp.size}" data-accent-pos="${uiGrp.accentPos}" style="${gridColVars(uiGrp.colsDesktop, uiGrp.colsMobile, 265)}"`;
+        const devGridAttrs = sectionGridAttrsHtml(uiGrp, 265);
 
         config.groups.forEach((g) => {
           if (g.hidden) return;
@@ -4936,7 +5265,11 @@
           const totalCount = groupDevs.length + groupShortcuts.length;
           if (!totalCount) return;
 
-          const scGridAttrs = `data-cols="1" data-layout="${uiSc.layout}" data-size="${uiSc.size}" data-accent-pos="${uiSc.accentPos}" data-on-style="${uiSc.onStyle}" style="${gridColVars(uiSc.colsDesktop, uiSc.colsMobile, 210)};margin-bottom:${groupDevs.length ? "12px" : "0"}"`;
+          const scGridAttrs = sectionGridAttrsHtml(
+            uiSc,
+            210,
+            `margin-bottom:${groupDevs.length ? "12px" : "0"}`,
+          );
           const isCollapsed = uiGrp.collapsible && collapsedGroups.has(g.id);
 
           html += `
