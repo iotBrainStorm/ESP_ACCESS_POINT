@@ -178,15 +178,15 @@ Install **ESP32 by Espressif Systems** (v2.x or v3.x) in Arduino IDE, then insta
 
 #### 2. Configure Arduino IDE Board Settings
 
-| Setting              | ESP32-S3 N16R8                      | Classic ESP32             |
-| :------------------- | :---------------------------------- | :------------------------ |
-| **Board**            | `ESP32S3 Dev Module`                | `ESP32 Dev Module`        |
-| **CPU Frequency**    | `240MHz (WiFi)`                     | `240MHz (WiFi/BT)`        |
-| **Flash Size**       | `16MB (128Mb)`                      | `4MB (32Mb)`              |
-| **Partition Scheme** | `16M Flash (3MB APP/9.9MB FATFS)`   | `Default 4MB with spiffs` |
-| **PSRAM**            | `OPI PSRAM`                         | `Disabled`                |
-| **USB CDC On Boot**  | `Enabled` _(for USB-C serial logs)_ | N/A                       |
-| **Upload Speed**     | `921600`                            | `921600`                  |
+| Setting              | ESP32-S3 N16R8                      | Classic ESP32                      |
+| :------------------- | :---------------------------------- | :--------------------------------- |
+| **Board**            | `ESP32S3 Dev Module`                | `ESP32 Dev Module`                 |
+| **CPU Frequency**    | `240MHz (WiFi)`                     | `240MHz (WiFi/BT)`                 |
+| **Flash Size**       | `16MB (128Mb)`                      | `4MB (32Mb)`                       |
+| **Partition Scheme** | `16M Flash (3MB APP/9.9MB FATFS)`   | `Huge APP (3MB No OTA/1MB SPIFFS)` |
+| **PSRAM**            | `OPI PSRAM`                         | `Disabled`                         |
+| **USB CDC On Boot**  | `Enabled` _(for USB-C serial logs)_ | N/A                                |
+| **Upload Speed**     | `921600`                            | `921600`                           |
 
 #### 3. Flash Firmware & Upload `data/` Files
 
