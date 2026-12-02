@@ -142,7 +142,7 @@ You can flash the firmware using **Method 1 (Browser / Web-ESP Tool)** with a pr
 3. _(Optional)_ Click **Erase Flash** (`Erase all`) if you want a completely clean first boot.
 4. Configure the flash parameters:
    - **Flash Address:** `0x0`
-   - **Firmware File:** Select `SMART_HOME_LOCAL.ino.merged.bin` _(or your board's `.merged.bin`)_ from the `build/` folder
+   - **Firmware File:** Select `ESP_ACCESS_POINT.ino.merged.bin` _(or your board's `.merged.bin`)_ from the `build/` folder
    - **Flash Mode:** `qio`
    - **Flash Frequency:** `80m`
    - **Flash Size:** `4MB` _(Classic ESP32)_ or `16MB` _(ESP32-S3 N16R8)_
