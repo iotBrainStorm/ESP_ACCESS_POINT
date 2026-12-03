@@ -1909,7 +1909,67 @@
           <div class="form-grid" id="actionVerificationGrid"></div>
         </div>
 
-        <!-- 4. Real-Time Performance -->
+        <!-- 4. Max Devices Support -->
+        <div class="card-box">
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              flex-wrap: wrap;
+              gap: 8px;
+              margin-bottom: 12px;
+            "
+          >
+            <h3 style="margin-bottom: 0">4. Max Devices Support</h3>
+            <span
+              class="badge"
+              id="maxDevicesStatusBadge"
+              style="color: var(--accent); font-family: monospace"
+            >
+              Active: 64 Devices
+            </span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Max Devices Support</label>
+              <select
+                id="adminMaxDevicesSelect"
+                class="select"
+                onchange="updateMaxDevicesSupport(Number(this.value))"
+              ></select>
+            </div>
+            <div class="field">
+              <label>Hardware Limit</label>
+              <div
+                class="input"
+                id="maxDevicesBoardInfo"
+                style="
+                  display: flex;
+                  align-items: center;
+                  font-family: monospace;
+                  color: var(--text-muted);
+                "
+              >
+                ESP32-Dev (Max 64)
+              </div>
+            </div>
+          </div>
+          <div
+            id="maxDevicesRestartNote"
+            style="
+              font-size: 0.76rem;
+              color: var(--text-muted);
+              margin-top: 10px;
+              line-height: 1.5;
+            "
+          >
+            Memory is allocated dynamically at boot based on this limit.
+            Changing this option requires a Hub restart after saving.
+          </div>
+        </div>
+
+        <!-- 5. Real-Time Performance -->
         <div class="card-box">
           <div
             style="
@@ -1919,7 +1979,7 @@
               margin-bottom: 12px;
             "
           >
-            <h3 style="margin-bottom: 0">4. Real-Time System Performance</h3>
+            <h3 style="margin-bottom: 0">5. Real-Time System Performance</h3>
             <span class="badge" style="color: var(--ok)">Live (2s Poll)</span>
           </div>
           <div
@@ -3039,6 +3099,63 @@
         source: "",
       };
 
+      let hwDeviceInfo = {
+        board: "ESP32-Dev",
+        hwMaxDevices: 64,
+        defaultMaxDevices: 64,
+        activeMaxDevices: 64,
+        configuredMaxDevices: 64,
+        rebootPending: false,
+        loaded: false,
+      };
+
+      function clampMaxDevicesForBoard(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num <= 0) {
+          return hwDeviceInfo.loaded ? hwDeviceInfo.defaultMaxDevices : 0;
+        }
+        let clamped;
+        if (num <= 32) clamped = 32;
+        else if (num <= 64) clamped = 64;
+        else if (num <= 128) clamped = 128;
+        else clamped = 255;
+        return hwDeviceInfo.loaded
+          ? Math.min(clamped, hwDeviceInfo.hwMaxDevices)
+          : clamped;
+      }
+
+      function getEffectiveMaxDevices() {
+        const val = clampMaxDevicesForBoard(config?.admin?.maxDevices);
+        return val || hwDeviceInfo.activeMaxDevices || 64;
+      }
+
+      function syncHwDeviceInfoFromStatus(stData) {
+        if (!stData || typeof stData !== "object") return;
+        if (stData.board) hwDeviceInfo.board = String(stData.board);
+        if (Number(stData.hwMaxDevices) > 0) {
+          hwDeviceInfo.hwMaxDevices = Number(stData.hwMaxDevices);
+        }
+        if (Number(stData.defaultMaxDevices) > 0) {
+          hwDeviceInfo.defaultMaxDevices = Number(stData.defaultMaxDevices);
+        }
+        if (Number(stData.maxDevices) > 0) {
+          hwDeviceInfo.activeMaxDevices = Number(stData.maxDevices);
+        }
+        if (Number(stData.configuredMaxDevices) > 0) {
+          hwDeviceInfo.configuredMaxDevices = Number(
+            stData.configuredMaxDevices,
+          );
+        }
+        hwDeviceInfo.rebootPending = !!stData.maxDevicesRebootPending;
+        hwDeviceInfo.loaded = true;
+
+        if (config?.admin) {
+          const base =
+            config.admin.maxDevices || hwDeviceInfo.configuredMaxDevices;
+          config.admin.maxDevices = clampMaxDevicesForBoard(base);
+        }
+      }
+
       // Active Modal Item IDs
       let editingDeviceId = null;
       let editingShortcutId = null;
@@ -3305,6 +3422,7 @@
 
       function getDefaultAdminConfig() {
         return {
+          maxDevices: hwDeviceInfo.loaded ? hwDeviceInfo.defaultMaxDevices : 0,
           time: {
             ntpServer: "pool.ntp.org",
             format: "24h",
@@ -3464,6 +3582,9 @@
           shortcuts: Array.isArray(raw.shortcuts) ? raw.shortcuts : [],
           favorites: Array.isArray(raw.favorites) ? raw.favorites : [],
           admin: {
+            maxDevices: clampMaxDevicesForBoard(
+              rawAdmin.maxDevices ?? defAdmin.maxDevices,
+            ),
             time: { ...defAdmin.time, ...(rawAdmin.time || {}) },
             users: mergedUsers,
             verification: {
@@ -4028,6 +4149,8 @@
                 if (Number(stData.maxDesignBytes) > 0) {
                   DESIGN_MAX_BYTES = Number(stData.maxDesignBytes);
                 }
+                syncHwDeviceInfoFromStatus(stData);
+                configChanged = true;
                 if (
                   stData.bootId &&
                   getLockoutData().bootSession !== String(stData.bootId)
@@ -4152,7 +4275,7 @@
           .trim()
           .toLowerCase();
         document.getElementById("devCountLabel").textContent =
-          config.devices.length;
+          `${config.devices.length} / ${getEffectiveMaxDevices()}`;
 
         if (!config.devices.length) {
           list.innerHTML = `<div class="card-box" style="text-align:center;color:var(--text-muted)">Click <strong>+ Add Device</strong> or use the <strong>mDNS Scanner</strong>.</div>`;
@@ -4245,6 +4368,11 @@
         if (!(await verifyAction("devices", "Modify Devices"))) return;
         const orig = config.devices.find((d) => d.id === id);
         if (!orig) return;
+        if (config.devices.length >= getEffectiveMaxDevices()) {
+          return showToast(
+            `Max Devices limit (${getEffectiveMaxDevices()}) reached! Change it in Administrator.`,
+          );
+        }
         const copy = structuredClone(orig);
         copy.id = "d" + Date.now().toString(36);
         copy.name = orig.name + " (Copy)";
@@ -4275,6 +4403,11 @@
       }
 
       function openDeviceModal(id = null, prefill = null) {
+        if (!id && config.devices.length >= getEffectiveMaxDevices()) {
+          return showToast(
+            `Max Devices limit (${getEffectiveMaxDevices()}) reached! Change it in Administrator.`,
+          );
+        }
         editingDeviceId = id;
         const dev = id ? config.devices.find((d) => d.id === id) : prefill;
 
@@ -6803,6 +6936,81 @@
                 </div>`;
             })
             .join("");
+        renderMaxDevicesControl();
+      }
+
+      function renderMaxDevicesControl() {
+        const sel = document.getElementById("adminMaxDevicesSelect");
+        const badge = document.getElementById("maxDevicesStatusBadge");
+        const boardEl = document.getElementById("maxDevicesBoardInfo");
+        const noteEl = document.getElementById("maxDevicesRestartNote");
+        if (!sel) return;
+
+        const isS3 = hwDeviceInfo.hwMaxDevices >= 255;
+        const options = isS3 ? [32, 64, 128, 255] : [32, 64];
+        const defVal = isS3 ? 128 : 64;
+        const currentVal =
+          clampMaxDevicesForBoard(config?.admin?.maxDevices) ||
+          hwDeviceInfo.configuredMaxDevices ||
+          defVal;
+
+        const expectedOpts = options.join(",");
+        if (sel.dataset.opts !== expectedOpts) {
+          sel.innerHTML = options
+            .map(
+              (n) =>
+                `<option value="${n}">${n} Devices${n === defVal ? " (Default)" : ""}</option>`,
+            )
+            .join("");
+          sel.dataset.opts = expectedOpts;
+        }
+        if (document.activeElement !== sel) {
+          sel.value = String(currentVal);
+        }
+
+        if (boardEl) {
+          boardEl.textContent = `${hwDeviceInfo.board} (Max ${hwDeviceInfo.hwMaxDevices})`;
+        }
+
+        const changedFromActive =
+          hwDeviceInfo.loaded && currentVal !== hwDeviceInfo.activeMaxDevices;
+        const restartNeeded = changedFromActive || hwDeviceInfo.rebootPending;
+
+        if (badge) {
+          if (restartNeeded) {
+            badge.style.color = "var(--warn)";
+            badge.textContent = `Active: ${hwDeviceInfo.activeMaxDevices} → Next Boot: ${currentVal} (Restart Required)`;
+          } else {
+            badge.style.color = "var(--ok)";
+            badge.textContent = `Active: ${hwDeviceInfo.loaded ? hwDeviceInfo.activeMaxDevices : currentVal} Devices`;
+          }
+        }
+
+        if (noteEl) {
+          if (restartNeeded) {
+            noteEl.style.color = "var(--warn)";
+            noteEl.textContent =
+              "Save Settings and restart the ESP32 so RAM/PSRAM is reallocated for the new device limit.";
+          } else {
+            noteEl.style.color = "var(--text-muted)";
+            noteEl.textContent =
+              "Memory is allocated dynamically at boot based on this limit. Changing this option requires a Hub restart after saving.";
+          }
+        }
+      }
+
+      function updateMaxDevicesSupport(val) {
+        const clamped = clampMaxDevicesForBoard(val);
+        config.admin.maxDevices = clamped;
+        pendingReorderAuth.add("admin");
+        markDirty();
+        renderMaxDevicesControl();
+        renderDeviceList();
+        if (hwDeviceInfo.loaded && clamped !== hwDeviceInfo.activeMaxDevices) {
+          showToast(
+            `Max Devices set to ${clamped}. Save & Restart Hub to apply.`,
+          );
+        }
       }
 
       function updateTimeCfg(key, val) {
@@ -7016,7 +7224,11 @@
         if (!isOfflinePreview) {
           try {
             const res = await fetch("/api/status", { cache: "no-store" });
-            if (res.ok) d = { ...d, ...(await res.json()) };
+            if (res.ok) {
+              d = { ...d, ...(await res.json()) };
+              syncHwDeviceInfoFromStatus(d);
+              renderMaxDevicesControl();
+            }
           } catch (_) {}
         }
 
@@ -7376,6 +7588,26 @@
               ? "Configuration & designs saved!"
               : "Configuration saved!",
           );
+          if (
+            !isOfflinePreview &&
+            hwDeviceInfo.loaded &&
+            config.admin.maxDevices !== hwDeviceInfo.activeMaxDevices
+          ) {
+            hwDeviceInfo.configuredMaxDevices = config.admin.maxDevices;
+            hwDeviceInfo.rebootPending = true;
+            renderMaxDevicesControl();
+            if (
+              confirm(
+                `Max Devices Support changed (${hwDeviceInfo.activeMaxDevices} → ${config.admin.maxDevices}).\n\nA Hub restart is required for dynamic memory reallocation.\nRestart ESP32 now?`,
+              )
+            ) {
+              showToast("Restarting ESP32 to apply Max Devices limit...");
+              clearLockoutData();
+              await fetch("/api/reboot", { method: "POST" }).catch(() => {});
+              setTimeout(() => (location.href = "index.html"), 4000);
+              return;
+            }
+          }
         } catch (e) {
           showToast(e.message || "Error saving to ESP32 NVS");
         } finally {

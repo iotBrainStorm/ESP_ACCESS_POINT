@@ -46,7 +46,8 @@ static constexpr size_t MAX_DESIGN_BYTES = 2097152;   // 2 MB on S3 (use 3145728
 static constexpr size_t MAX_SMALL_JSON_BYTES = 4096;  // 4 KB
 static constexpr uint8_t FS_MAX_OPEN_FILES = 16;
 static constexpr int MAX_MDNS_SCAN_RESULTS = 64;
-static constexpr uint8_t MAX_TRACKED_DEVICES = 128;  // Track up to 128 devices on S3
+static constexpr uint8_t DEFAULT_MAX_TRACKED_DEVICES = 128;  // Default on ESP32-S3
+static constexpr uint8_t HW_MAX_TRACKED_DEVICES = 255;       // Hardware cap on ESP32-S3
 #else
 #define HUB_BOARD_NAME "ESP32-Dev"
 #define HAS_BUILTIN_RGB_LED 0
@@ -57,12 +58,13 @@ static constexpr uint8_t MAX_TRACKED_DEVICES = 128;  // Track up to 128 devices 
 #define BUZZER_PIN 17
 #define BOOT_BUTTON 0
 
-static constexpr size_t MAX_CONFIG_BYTES = 20480;     // 20 KB (16 KB UI + margin)
+static constexpr size_t MAX_CONFIG_BYTES = 32768;     // 32 KB (fits up to 64 devices safely)
 static constexpr size_t MAX_DESIGN_BYTES = 69632;     // 68 KB (64 KB UI + margin)
 static constexpr size_t MAX_SMALL_JSON_BYTES = 1024;  // 1 KB
 static constexpr uint8_t FS_MAX_OPEN_FILES = 10;
 static constexpr int MAX_MDNS_SCAN_RESULTS = 24;
-static constexpr uint8_t MAX_TRACKED_DEVICES = 32;
+static constexpr uint8_t DEFAULT_MAX_TRACKED_DEVICES = 64;  // Default on Classic ESP32
+static constexpr uint8_t HW_MAX_TRACKED_DEVICES = 64;       // Auto-clamped cap on Classic ESP32
 #endif
 
 // - Classic ESP32 Dev Module: SDA = 21, SCL = 22
@@ -706,10 +708,48 @@ struct TrackedDevice {
   bool checked;
   uint8_t failCount;
 };
-TrackedDevice trackedDevices[MAX_TRACKED_DEVICES];
+TrackedDevice *trackedDevices = nullptr;
+uint8_t activeMaxDevices = DEFAULT_MAX_TRACKED_DEVICES;      // Allocated at boot (constant until reboot)
+uint8_t configuredMaxDevices = DEFAULT_MAX_TRACKED_DEVICES;  // Saved in NVS (applied on next boot)
 uint8_t trackedDeviceCount = 0;
 volatile uint8_t devicesOnlineCount = 0;
 volatile uint8_t devicesOfflineCount = 0;
+
+uint8_t sanitizeMaxDevices(int val) {
+  if (val <= 0) return DEFAULT_MAX_TRACKED_DEVICES;
+  uint8_t clamped;
+  if (val <= 32) clamped = 32;
+  else if (val <= 64) clamped = 64;
+  else if (val <= 128) clamped = 128;
+  else clamped = 255;
+  if (clamped > HW_MAX_TRACKED_DEVICES) clamped = HW_MAX_TRACKED_DEVICES;
+  return clamped;
+}
+
+// Allocates in PSRAM on ESP32-S3 (falls back to internal RAM on Classic ESP32)
+// Placement-new ensures IPAddress constructors/vtables initialize safely
+TrackedDevice *allocTrackedDevices(size_t count) {
+  if (count == 0) return nullptr;
+  size_t bytes = count * sizeof(TrackedDevice);
+  void *mem = hasPsram
+                ? heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+                : nullptr;
+  if (!mem) mem = malloc(bytes);
+  if (!mem) return nullptr;
+  TrackedDevice *arr = static_cast<TrackedDevice *>(mem);
+  for (size_t i = 0; i < count; i++) {
+    new (&arr[i]) TrackedDevice();
+  }
+  return arr;
+}
+
+void freeTrackedDevices(TrackedDevice *arr, size_t count) {
+  if (!arr) return;
+  for (size_t i = 0; i < count; i++) {
+    arr[i].~TrackedDevice();
+  }
+  free(arr);
+}
 volatile bool deviceListReloadPending = false;
 volatile bool deviceForceProbeNow = false;
 
@@ -1199,9 +1239,10 @@ bool isDeviceVisibleOnHome(JsonDocument &doc, JsonObjectConst dev) {
 
 // Loads configured devices from /config.json while preserving live state (lock-order safe)
 void reloadDevicesFromConfig() {
-  if (!hubFS || !fsMutex || !deviceMutex) return;
+  if (!hubFS || !fsMutex || !deviceMutex || !trackedDevices || activeMaxDevices == 0) return;
 
-  TrackedDevice *nextList = new (std::nothrow) TrackedDevice[MAX_TRACKED_DEVICES];
+  const uint8_t limit = activeMaxDevices;
+  TrackedDevice *nextList = allocTrackedDevices(limit);
   if (!nextList) return;
   uint8_t nextCount = 0;
 
@@ -1213,7 +1254,7 @@ void reloadDevicesFromConfig() {
         JsonDocument doc(&psramAllocator);
         if (!deserializeJson(doc, f) && doc["devices"].is<JsonArrayConst>()) {
           for (JsonVariantConst v : doc["devices"].as<JsonArrayConst>()) {
-            if (nextCount >= MAX_TRACKED_DEVICES) break;
+            if (nextCount >= limit) break;
             if (!v.is<JsonObjectConst>()) continue;
             JsonObjectConst devObj = v.as<JsonObjectConst>();
             if (!isDeviceVisibleOnHome(doc, devObj)) continue;
@@ -1250,16 +1291,16 @@ void reloadDevicesFromConfig() {
     }
     xSemaphoreGive(fsMutex);
   } else {
-    delete[] nextList;
+    freeTrackedDevices(nextList, limit);
     return;
   }
 
   // Step 2: Preserve prior live status & swap under deviceMutex ONLY
   uint8_t onCnt = 0, offCnt = 0;
   if (xSemaphoreTake(deviceMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
-    for (uint8_t i = 0; i < nextCount; i++) {
+    for (uint16_t i = 0; i < nextCount; i++) {
       if (nextList[i].host[0] == '\0') continue;
-      for (uint8_t p = 0; p < trackedDeviceCount; p++) {
+      for (uint16_t p = 0; p < trackedDeviceCount; p++) {
         if (trackedDevices[p].port == nextList[i].port && strcmp(trackedDevices[p].host, nextList[i].host) == 0) {
           nextList[i].cachedIp = trackedDevices[p].cachedIp;
           nextList[i].latencyMs = trackedDevices[p].latencyMs;
@@ -1271,7 +1312,7 @@ void reloadDevicesFromConfig() {
       }
     }
 
-    for (uint8_t i = 0; i < nextCount; i++) {
+    for (uint16_t i = 0; i < nextCount; i++) {
       trackedDevices[i] = nextList[i];
       if (trackedDevices[i].online) onCnt++;
       else if (trackedDevices[i].checked) offCnt++;
@@ -1282,7 +1323,7 @@ void reloadDevicesFromConfig() {
     xSemaphoreGive(deviceMutex);
   }
 
-  delete[] nextList;
+  freeTrackedDevices(nextList, limit);
   Serial.printf("[HEALTH] Loaded %u devices from %s (ON:%u OFF:%u)\n",
                 nextCount, CONFIG_PATH, onCnt, offCnt);
   oledForceRedraw = true;
@@ -1353,7 +1394,7 @@ bool probeSingleHost(const char *host, uint16_t port, IPAddress &cachedIp,
 // Dedicated non-blocking background FreeRTOS task for real-time device monitoring
 void deviceHealthTask(void *param) {
   (void)param;
-  uint8_t idx = 0;
+  uint16_t idx = 0;
 
   while (true) {
     if (deviceListReloadPending) {
@@ -1370,7 +1411,7 @@ void deviceHealthTask(void *param) {
       xSemaphoreGive(deviceMutex);
     }
 
-    if (paused || countSnapshot == 0) {
+    if (paused || countSnapshot == 0 || !trackedDevices) {
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(400));
       continue;
     }
@@ -1397,7 +1438,7 @@ void deviceHealthTask(void *param) {
         prevFailCount = d.failCount;
 
         // Avoid probing the exact same host:port twice in one sweep
-        for (uint8_t prev = 0; prev < idx; prev++) {
+        for (uint16_t prev = 0; prev < idx; prev++) {
           if (trackedDevices[prev].port == port && strcmp(trackedDevices[prev].host, host) == 0) {
             skipDuplicate = true;
             break;
@@ -1430,7 +1471,7 @@ void deviceHealthTask(void *param) {
       // Commit probe result back under mutex
       if (xSemaphoreTake(deviceMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
         uint8_t onCnt = 0, offCnt = 0;
-        for (uint8_t i = 0; i < trackedDeviceCount; i++) {
+        for (uint16_t i = 0; i < trackedDeviceCount; i++) {
           TrackedDevice &t = trackedDevices[i];
           if (t.port == port && strcmp(t.host, host) == 0) {
             t.checked = true;
@@ -1816,6 +1857,10 @@ void loadNetworkAndTimeFromNvs() {
   lastSyncTimeStr = p.getString("lastSync", "Never");
   p.end();
 
+  p.begin("hubsys", true);
+  configuredMaxDevices = sanitizeMaxDevices(p.getUChar("maxDev", DEFAULT_MAX_TRACKED_DEVICES));
+  p.end();
+
   storedNtp.trim();
   if (storedNtp.isEmpty()) storedNtp = "pool.ntp.org";
   strncpy(ntpServerBuf, storedNtp.c_str(), sizeof(ntpServerBuf) - 1);
@@ -1845,6 +1890,13 @@ void saveTimeToNvs() {
   p.putString("ntp", (const char *)ntpServerBuf);
   p.putFloat("tz", tzOffsetHours);
   p.putString("lastSync", lastSyncTimeStr);
+  p.end();
+}
+
+void saveSystemToNvs() {
+  Preferences p;
+  p.begin("hubsys", false);
+  p.putUChar("maxDev", configuredMaxDevices);
   p.end();
 }
 
@@ -1884,6 +1936,7 @@ bool syncRuntimeFromConfigFile(const char *path) {
   JsonDocument filter(&psramAllocator);
   filter["network"] = true;
   filter["admin"]["time"] = true;
+  filter["admin"]["maxDevices"] = true;
 
   JsonDocument doc(&psramAllocator);
   DeserializationError err = deserializeJson(doc, f, DeserializationOption::Filter(filter));
@@ -1960,6 +2013,16 @@ bool syncRuntimeFromConfigFile(const char *path) {
       gmtOffsetSec = (long)lroundf(tzOffsetHours * 3600.0f);
       saveTimeToNvs();
       timeChanged = true;
+    }
+  }
+
+  if (!doc["admin"]["maxDevices"].isNull()) {
+    uint8_t newMax = sanitizeMaxDevices(doc["admin"]["maxDevices"].as<int>());
+    if (newMax != configuredMaxDevices) {
+      configuredMaxDevices = newMax;
+      saveSystemToNvs();
+      Serial.printf("[SYS] Max devices saved: %u (active=%u, restart required)\n",
+                    configuredMaxDevices, activeMaxDevices);
     }
   }
 
@@ -3058,12 +3121,15 @@ void setupWebServer() {
       doc["on"] = devicesOnlineCount;
       doc["off"] = devicesOfflineCount;
       doc["total"] = trackedDeviceCount;
-      for (uint8_t i = 0; i < trackedDeviceCount; i++) {
-        const TrackedDevice &t = trackedDevices[i];
-        if (t.id[0] == '\0') continue;
-        JsonObject entry = devMap[t.id].to<JsonObject>();
-        entry["s"] = !t.checked ? "checking" : (t.online ? "online" : "offline");
-        entry["ms"] = t.latencyMs;
+      doc["limit"] = activeMaxDevices;
+      if (trackedDevices) {
+        for (uint16_t i = 0; i < trackedDeviceCount; i++) {
+          const TrackedDevice &t = trackedDevices[i];
+          if (t.id[0] == '\0') continue;
+          JsonObject entry = devMap[t.id].to<JsonObject>();
+          entry["s"] = !t.checked ? "checking" : (t.online ? "online" : "offline");
+          entry["ms"] = t.latencyMs;
+        }
       }
       xSemaphoreGive(deviceMutex);
     } else {
@@ -3463,6 +3529,11 @@ void setupWebServer() {
 
     // Extended hardware & S3 PSRAM / 16MB flash telemetry (non-breaking)
     d["board"] = HUB_BOARD_NAME;
+    d["maxDevices"] = activeMaxDevices;
+    d["configuredMaxDevices"] = configuredMaxDevices;
+    d["hwMaxDevices"] = HW_MAX_TRACKED_DEVICES;
+    d["defaultMaxDevices"] = DEFAULT_MAX_TRACKED_DEVICES;
+    d["maxDevicesRebootPending"] = (configuredMaxDevices != activeMaxDevices);
     d["chip"] = ESP.getChipModel();
     d["cpuMhz"] = ESP.getCpuFreqMHz();
     d["flashMb"] = ESP.getFlashChipSize() / (1024UL * 1024UL);
@@ -3685,6 +3756,10 @@ void setupWebServer() {
       p.clear();
       p.end();
 
+      p.begin("hubsys", false);
+      p.clear();
+      p.end();
+
       timeSynced = false;
       loadNetworkAndTimeFromNvs();
       pendingMdnsRefresh = true;
@@ -3716,6 +3791,10 @@ void setupWebServer() {
       p.end();
 
       p.begin("hubtime", false);
+      p.clear();
+      p.end();
+
+      p.begin("hubsys", false);
       p.clear();
       p.end();
 
@@ -3841,6 +3920,19 @@ void setup() {
 
   loadNetworkAndTimeFromNvs();
   oledShowBoot("NVS Config Loaded", 48);
+
+  activeMaxDevices = configuredMaxDevices;
+  trackedDevices = allocTrackedDevices(activeMaxDevices);
+  if (!trackedDevices) {
+    Serial.println("[MEM] Allocation failed - falling back to 32 devices");
+    activeMaxDevices = 32;
+    trackedDevices = allocTrackedDevices(activeMaxDevices);
+  }
+  Serial.printf("[MEM] TrackedDevices allocated: %u slots (%u B in %s)\n",
+                activeMaxDevices,
+                (unsigned)(activeMaxDevices * sizeof(TrackedDevice)),
+                hasPsram ? "PSRAM" : "Internal RAM");
+
   reloadDevicesFromConfig();
   oledShowBoot(("Devices: " + String(trackedDeviceCount)).c_str(), 55);
 
