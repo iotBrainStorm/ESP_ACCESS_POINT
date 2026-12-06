@@ -629,7 +629,7 @@
         display: flex;
         flex-direction: column;
         gap: 5px;
-        max-height: 150px;
+        max-height: 210px;
         overflow-y: auto;
         padding: 6px;
         border: 1px solid var(--border);
@@ -646,10 +646,49 @@
         background: var(--card);
         border: 1px solid var(--border);
         font-size: 0.74rem;
+      }
+      .ms-check-item label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
         cursor: pointer;
+        color: var(--text);
+        font-size: 0.74rem;
+        font-weight: 500;
       }
       .ms-check-item input {
         accent-color: var(--accent);
+        flex-shrink: 0;
+      }
+      .ms-policy-select {
+        height: 24px;
+        padding: 0 5px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font-size: 0.68rem;
+        font-weight: 700;
+        outline: none;
+        flex-shrink: 0;
+        cursor: pointer;
+      }
+      .ms-policy-select:focus {
+        border-color: var(--accent);
+      }
+      .ms-policy-select[data-policy="off_only"] {
+        color: var(--warn);
+        border-color: rgba(245, 158, 11, 0.45);
+      }
+      .ms-policy-select[data-policy="restore"] {
+        color: var(--accent);
+        border-color: rgba(56, 189, 248, 0.45);
+      }
+      .ms-policy-select[data-policy="essential"] {
+        color: var(--ok);
+        border-color: rgba(34, 197, 94, 0.45);
       }
 
       /* ==========================================================================
@@ -2496,22 +2535,37 @@
                   </select>
                 </div>
               </div>
-              <div class="field">
-                <label>Top Status Text Size</label>
-                <input
-                  type="number"
-                  id="inspMcbStatusSize"
-                  class="input"
-                  min="4"
-                  max="24"
-                  value="10"
-                  oninput="
-                    updateSelectedProp(
-                      'statusFontSize',
-                      Math.max(4, Math.min(24, Number(this.value) || 4)),
-                    )
-                  "
-                />
+              <div class="field-row">
+                <div class="field">
+                  <label>Confirm OFF</label>
+                  <select
+                    id="inspMcbConfirmOff"
+                    class="select"
+                    onchange="
+                      updateSelectedProp('confirmOff', this.value === '1')
+                    "
+                  >
+                    <option value="1" selected>Enabled</option>
+                    <option value="0">Disabled</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Top Status Size</label>
+                  <input
+                    type="number"
+                    id="inspMcbStatusSize"
+                    class="input"
+                    min="4"
+                    max="24"
+                    value="10"
+                    oninput="
+                      updateSelectedProp(
+                        'statusFontSize',
+                        Math.max(4, Math.min(24, Number(this.value) || 4)),
+                      )
+                    "
+                  />
+                </div>
               </div>
             </div>
 
@@ -7558,14 +7612,179 @@
       }
 
       const MAIN_SWITCH_STEP_MS = 150;
+      const MS_LAST_ACTIVE_STORAGE = "hub_ms_last_active_v1";
+      let activeMainSwitchPickShape = null;
 
-      async function executeMainSwitch(shape) {
+      function getSwitchOnPolicy(link, scId) {
+        const val = link?.onPolicy?.[scId];
+        return val === "restore" || val === "essential" ? val : "off_only";
+      }
+
+      function getMainSwitchStorageKey(shape) {
+        return `${building?.id || "default"}:${shape.id}`;
+      }
+
+      function getMainSwitchSnapshot(shape) {
+        const store = readJsonStore(localStorage, MS_LAST_ACTIVE_STORAGE);
+        const list = store[getMainSwitchStorageKey(shape)];
+        return Array.isArray(list) ? list : [];
+      }
+
+      function saveMainSwitchSnapshot(shape, ids) {
+        const store = readJsonStore(localStorage, MS_LAST_ACTIVE_STORAGE);
+        store[getMainSwitchStorageKey(shape)] = Array.isArray(ids) ? ids : [];
+        writeJsonStore(localStorage, MS_LAST_ACTIVE_STORAGE, store);
+      }
+
+      function openMainSwitchPickModal(shape, items, isDemo = false) {
+        activeMainSwitchPickShape = shape;
+        activeSimModalContext = null; // Prevent background poll from resetting checkboxes
+        const link = shape.link || {};
+        const policyLabels = {
+          off_only: { text: "OFF-Only", color: "var(--warn)" },
+          restore: { text: "Restore", color: "var(--accent)" },
+          essential: { text: "Essential", color: "var(--ok)" },
+        };
+
+        const rowsHtml = items
+          .map((sc) => {
+            const p = policyLabels[getSwitchOnPolicy(link, sc.id)];
+            const st = isDemo
+              ? "online"
+              : shortcutOnlineStatus[sc.id] || "checking";
+            const idSafe = escapeHtml(sc.id);
+            return `
+              <label class="sim-item-row" style="cursor:pointer">
+                <span style="display:flex;align-items:center;gap:8px;min-width:0">
+                  <input type="checkbox" data-ms-pick="${idSafe}" style="accent-color:var(--accent);flex-shrink:0" />
+                  <span class="sim-dot ${st}"></span>
+                  <span style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(sc.name)}</span>
+                </span>
+                <span class="badge" style="color:${p.color};border-color:${p.color};flex-shrink:0">${p.text}</span>
+              </label>
+            `;
+          })
+          .join("");
+
+        document.getElementById("simModalTitle").textContent =
+          `${shape.label || "Main Switch"} — Select Switches to Turn ON`;
+        document.getElementById("simModalBody").innerHTML = `
+          <div style="max-height:260px;overflow-y:auto;margin-bottom:12px">${rowsHtml}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn btn-sm" onclick="toggleAllMainSwitchPick(true)">Select All</button>
+              <button type="button" class="btn btn-sm" onclick="toggleAllMainSwitchPick(false)">Clear</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" onclick="confirmMainSwitchPick()">Turn Selected ON</button>
+          </div>
+        `;
+        document.getElementById("simActionModal").classList.add("open");
+      }
+
+      function toggleAllMainSwitchPick(checked) {
+        document
+          .querySelectorAll("#simModalBody input[data-ms-pick]")
+          .forEach((cb) => {
+            cb.checked = !!checked;
+          });
+      }
+
+      let activeMainSwitchOffShape = null;
+
+      function openMainSwitchConfirmOffModal(
+        shape,
+        activeItems,
+        totalCount,
+        skippedCount = 0,
+      ) {
+        activeMainSwitchOffShape = shape;
+        activeMainSwitchPickShape = null;
+        activeSimModalContext = null; // Prevent background poll from overwriting modal
+
+        const activeListHtml = activeItems.length
+          ? `<div style="max-height:190px;overflow-y:auto;margin-bottom:12px">
+              ${activeItems
+                .map(
+                  (sc) => `
+                <div class="sim-item-row" style="padding:7px 10px;margin-bottom:5px">
+                  <span style="display:flex;align-items:center;gap:8px;min-width:0">
+                    <span class="sim-dot online"></span>
+                    <span style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(sc.name)}</span>
+                  </span>
+                  <span class="badge" style="color:var(--ok);border-color:var(--ok)">ON</span>
+                </div>`,
+                )
+                .join("")}
+            </div>`
+          : "";
+
+        const skipNote = skippedCount
+          ? `<div style="font-size:0.74rem;color:var(--warn);margin-bottom:10px">
+               ${skippedCount} locked switch(es) will be skipped.
+             </div>`
+          : "";
+
+        document.getElementById("simModalTitle").textContent =
+          `Turn OFF ${shape.label || "Main Switch"}?`;
+        document.getElementById("simModalBody").innerHTML = `
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px">
+            ${
+              activeItems.length
+                ? `<strong>${activeItems.length}</strong> are currently ON. Turning OFF will cut power to all <strong>${totalCount}</strong>`
+                : `Send OFF command to all <strong>${totalCount}</strong> linked switch(es)?`
+            }
+          </p>
+          ${activeListHtml}
+          ${skipNote}
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-sm" onclick="closeSimModal()">Cancel</button>
+            <button type="button" class="btn btn-sm btn-danger-solid" onclick="confirmMainSwitchOff()">Turn All OFF</button>
+          </div>
+        `;
+        document.getElementById("simActionModal").classList.add("open");
+      }
+
+      function confirmMainSwitchOff() {
+        const shape = activeMainSwitchOffShape;
+        if (!shape) return closeSimModal();
+        activeMainSwitchOffShape = null;
+        closeSimModal();
+        executeMainSwitch(shape, null, true);
+      }
+
+      function confirmMainSwitchPick() {
+        const shape = activeMainSwitchPickShape;
+        if (!shape) return closeSimModal();
+        const pickedIds = Array.from(
+          document.querySelectorAll(
+            "#simModalBody input[data-ms-pick]:checked",
+          ),
+        ).map((cb) => cb.dataset.msPick);
+
+        if (!pickedIds.length) {
+          return showToast("Select at least 1 switch to turn ON");
+        }
+        activeMainSwitchPickShape = null;
+        closeSimModal();
+        executeMainSwitch(shape, pickedIds);
+      }
+
+      async function executeMainSwitch(
+        shape,
+        explicitOnIds = null,
+        skipOffConfirm = false,
+      ) {
         if (mainSwitchBusyMap[shape.id]) return;
 
         const link = shape.link;
         const targetIds = Array.isArray(link.targetIds) ? link.targetIds : [];
         const label = shape.label || "Main Switch";
-        const targetOn = !simSwitchStates[shape.id];
+        const isManualPick = Array.isArray(explicitOnIds);
+        const targetOn = isManualPick
+          ? true
+          : skipOffConfirm
+            ? false
+            : !simSwitchStates[shape.id];
 
         if (!targetIds.length) {
           simSwitchStates[shape.id] = targetOn;
@@ -7580,26 +7799,71 @@
 
         // Offline demo fallback if Hub has no saved shortcuts yet
         if (!allShortcuts.length) {
+          const demoShapes = [];
+          building.floors.forEach((fl) => {
+            fl.shapes.forEach((sh) => {
+              if (
+                sh.link?.type === "shortcut" &&
+                targetIds.includes(sh.link.targetId)
+              ) {
+                demoShapes.push(sh);
+              }
+            });
+          });
+
+          let demoToRun = demoShapes;
+          if (!targetOn) {
+            const activeDemoShapes = demoShapes.filter(
+              (sh) => !!simSwitchStates[sh.id],
+            );
+            if (!skipOffConfirm && shape.confirmOff !== false) {
+              const activeItems = activeDemoShapes.map((sh) => ({
+                id: sh.link.targetId,
+                name: sh.label || sh.link.targetName || sh.link.targetId,
+              }));
+              return openMainSwitchConfirmOffModal(
+                shape,
+                activeItems,
+                demoShapes.length,
+                0,
+              );
+            }
+            const activeDemoIds = [
+              ...new Set(activeDemoShapes.map((sh) => sh.link.targetId)),
+            ];
+            saveMainSwitchSnapshot(shape, activeDemoIds);
+          } else if (isManualPick) {
+            const pickedSet = new Set(explicitOnIds);
+            demoToRun = demoShapes.filter((sh) =>
+              pickedSet.has(sh.link.targetId),
+            );
+          } else {
+            const lastSet = new Set(getMainSwitchSnapshot(shape));
+            demoToRun = demoShapes.filter((sh) => {
+              const p = getSwitchOnPolicy(link, sh.link.targetId);
+              return (
+                p === "essential" ||
+                (p === "restore" && lastSet.has(sh.link.targetId))
+              );
+            });
+            if (!demoToRun.length) {
+              const demoItems = targetIds.map((id) => {
+                const found = DEMO_TARGETS.shortcut.find((x) => x.id === id);
+                return { id, name: found ? found.name : id };
+              });
+              return openMainSwitchPickModal(shape, demoItems, true);
+            }
+          }
+
           mainSwitchBusyMap[shape.id] = true;
           try {
             simSwitchStates[shape.id] = targetOn;
             renderCanvas();
-            const demoShapes = [];
-            building.floors.forEach((fl) => {
-              fl.shapes.forEach((sh) => {
-                if (
-                  sh.link?.type === "shortcut" &&
-                  targetIds.includes(sh.link.targetId)
-                ) {
-                  demoShapes.push(sh);
-                }
-              });
-            });
-            for (let i = 0; i < demoShapes.length; i++) {
+            for (let i = 0; i < demoToRun.length; i++) {
               if (i > 0) {
                 await new Promise((r) => setTimeout(r, MAIN_SWITCH_STEP_MS));
               }
-              simSwitchStates[demoShapes[i].id] = targetOn;
+              simSwitchStates[demoToRun[i].id] = targetOn;
               renderCanvas();
             }
           } finally {
@@ -7633,6 +7897,44 @@
           );
         }
 
+        // Smart ON/OFF filtering: OFF cuts everything & saves snapshot; ON obeys per-switch policy
+        let toRun = allowed;
+        let protectedCount = 0;
+
+        if (!targetOn) {
+          const activeNow = allowed.filter((sc) => !!sc.state);
+          if (!skipOffConfirm && shape.confirmOff !== false) {
+            return openMainSwitchConfirmOffModal(
+              shape,
+              activeNow,
+              allowed.length,
+              skipped,
+            );
+          }
+          saveMainSwitchSnapshot(
+            shape,
+            activeNow.map((sc) => sc.id),
+          );
+        } else if (isManualPick) {
+          const pickedSet = new Set(explicitOnIds);
+          toRun = allowed.filter((sc) => pickedSet.has(sc.id));
+          protectedCount = allowed.length - toRun.length;
+        } else {
+          const lastActiveSet = new Set(getMainSwitchSnapshot(shape));
+          toRun = allowed.filter((sc) => {
+            const policy = getSwitchOnPolicy(link, sc.id);
+            if (policy === "essential") return true;
+            if (policy === "restore") return lastActiveSet.has(sc.id);
+            return false; // "off_only"
+          });
+          protectedCount = allowed.length - toRun.length;
+
+          // Nothing eligible for auto-ON -> open safe Quick-Pick modal
+          if (!toRun.length) {
+            return openMainSwitchPickModal(shape, allowed, false);
+          }
+        }
+
         mainSwitchBusyMap[shape.id] = true;
         const timeoutMs = hubCfg?.settings?.pingTimeoutMs || 1800;
         const succeededGroups = new Map();
@@ -7654,7 +7956,7 @@
 
         // Group by host:port -> rawKey so we NEVER fire parallel bursts at one host
         const hostMap = new Map();
-        allowed.forEach((sc) => {
+        toRun.forEach((sc) => {
           const hpKey = getHostPortKey(sc.host, sc.port);
           const rawKey = revealApiKey(sc.apiKey);
           if (!hostMap.has(hpKey)) hostMap.set(hpKey, new Map());
@@ -7840,21 +8142,25 @@
         }
 
         const actualMainOn = !!simSwitchStates[shape.id];
-        const skipMsg = skipped ? `, ${skipped} skipped (locked)` : "";
+        const skipMsg = skipped ? `, ${skipped} locked` : "";
+        const protMsg =
+          targetOn && protectedCount ? `, ${protectedCount} protected` : "";
         let statusMsg;
         if (okCount === 0) {
           const reasonTag = authMismatchCount
             ? " — API key mismatch"
             : " — device offline";
-          statusMsg = `${label} failed (0/${allowed.length} switched, still ${actualMainOn ? "ON" : "OFF"})${reasonTag}${skipMsg}`;
+          statusMsg = `${label} failed (0/${toRun.length} switched, still ${actualMainOn ? "ON" : "OFF"})${reasonTag}${skipMsg}`;
         } else {
-          statusMsg = `${label} ${actualMainOn ? "ON" : "OFF"}: ${okCount}/${allowed.length} switched${skipMsg}`;
+          statusMsg = `${label} ${actualMainOn ? "ON" : "OFF"}: ${okCount}/${toRun.length} switched${protMsg}${skipMsg}`;
         }
         showToast(statusMsg);
       }
 
       function closeSimModal() {
         activeSimModalContext = null;
+        activeMainSwitchPickShape = null;
+        activeMainSwitchOffShape = null;
         document.getElementById("simActionModal").classList.remove("open");
       }
 
@@ -8061,6 +8367,8 @@
             s.showLinkedStatus === false ? "0" : "1";
           document.getElementById("inspMcbShowLabel").value =
             s.showLabel === false ? "0" : "1";
+          document.getElementById("inspMcbConfirmOff").value =
+            s.confirmOff === false ? "0" : "1";
           document.getElementById("inspMcbStatusSize").value =
             s.statusFontSize || 10;
         } else {
@@ -8351,6 +8659,9 @@
 
       function renderMainSwitchControls(s) {
         const link = s.link;
+        if (!link.onPolicy || typeof link.onPolicy !== "object") {
+          link.onPolicy = {};
+        }
         const selectedIds = new Set(link.targetIds || []);
         const hubCfg = getHubConfig();
         const shortcuts = hubCfg?.shortcuts?.length
@@ -8359,20 +8670,39 @@
 
         const box = document.getElementById("msShortcutsCheckList");
         box.innerHTML = shortcuts.length
-          ? shortcuts
+          ? `<div style="font-size:0.65rem;color:var(--text-muted);padding:1px 2px 3px;line-height:1.35">
+               Main OFF cuts all checked. Choose what turns back ON:
+             </div>` +
+            shortcuts
               .map((sc) => {
-                const lockTag = sc.locked
-                  ? `<span class="badge" style="color:var(--warn)">🔒 ${sc.lockRole === "all" ? "Everyone" : "Admin"}</span>`
+                const isChecked = selectedIds.has(sc.id);
+                const idSafe = escapeHtml(sc.id);
+                const policy = getSwitchOnPolicy(link, sc.id);
+                const lockIcon = sc.locked
+                  ? `<span title="Locked (${sc.lockRole === "all" ? "Everyone" : "Admin"})" style="color:var(--warn);flex-shrink:0">🔒</span>`
                   : "";
+                const rightControl = isChecked
+                  ? `<select class="ms-policy-select" data-policy="${policy}"
+                       title="Turn-ON behavior when Main Switch is turned ON"
+                       onchange="onMainSwitchPolicyChange('${idSafe}', this.value, this)">
+                       <option value="off_only" ${policy === "off_only" ? "selected" : ""}>OFF-Only</option>
+                       <option value="restore" ${policy === "restore" ? "selected" : ""}>Restore</option>
+                       <option value="essential" ${policy === "essential" ? "selected" : ""}>Essential</option>
+                     </select>`
+                  : sc.locked
+                    ? `<span class="badge" style="color:var(--warn)">🔒 ${sc.lockRole === "all" ? "Everyone" : "Admin"}</span>`
+                    : "";
+
                 return `
-            <label class="ms-check-item">
-              <span style="display:flex;align-items:center;gap:6px;min-width:0">
-                <input type="checkbox" value="${escapeHtml(sc.id)}" ${selectedIds.has(sc.id) ? "checked" : ""}
-                  onchange="onMainSwitchCheckToggle('${escapeHtml(sc.id)}', this.checked)" />
-                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(sc.name)}</span>
-              </span>
-              ${lockTag}
-            </label>`;
+                  <div class="ms-check-item">
+                    <label>
+                      <input type="checkbox" value="${idSafe}" ${isChecked ? "checked" : ""}
+                        onchange="onMainSwitchCheckToggle('${idSafe}', this.checked)" />
+                      ${isChecked ? lockIcon : ""}
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(sc.name)}</span>
+                    </label>
+                    ${rightControl}
+                  </div>`;
               })
               .join("")
           : `<span style="font-size:0.74rem;color:var(--text-muted)">No shortcuts found in Hub config</span>`;
@@ -8400,10 +8730,29 @@
         const s = getSelectedShape();
         if (!s || !s.link) return;
         const set = new Set(s.link.targetIds || []);
-        if (checked) set.add(scId);
-        else set.delete(scId);
+        if (!s.link.onPolicy || typeof s.link.onPolicy !== "object") {
+          s.link.onPolicy = {};
+        }
+        if (checked) {
+          set.add(scId);
+          if (!s.link.onPolicy[scId]) s.link.onPolicy[scId] = "off_only";
+        } else {
+          set.delete(scId);
+          delete s.link.onPolicy[scId];
+        }
         s.link.targetIds = [...set];
+        renderMainSwitchControls(s);
         renderCanvas();
+      }
+
+      function onMainSwitchPolicyChange(scId, policy, selectEl) {
+        const s = getSelectedShape();
+        if (!s || !s.link) return;
+        if (!s.link.onPolicy || typeof s.link.onPolicy !== "object") {
+          s.link.onPolicy = {};
+        }
+        s.link.onPolicy[scId] = policy;
+        if (selectEl) selectEl.setAttribute("data-policy", policy);
       }
 
       function onMainSwitchAuthFieldChange() {
