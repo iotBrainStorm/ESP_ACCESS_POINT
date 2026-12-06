@@ -7557,6 +7557,8 @@
         return { ok: true, role: user.role };
       }
 
+      const MAIN_SWITCH_STEP_MS = 150;
+
       async function executeMainSwitch(shape) {
         if (mainSwitchBusyMap[shape.id]) return;
 
@@ -7578,18 +7580,31 @@
 
         // Offline demo fallback if Hub has no saved shortcuts yet
         if (!allShortcuts.length) {
-          simSwitchStates[shape.id] = targetOn;
-          building.floors.forEach((fl) => {
-            fl.shapes.forEach((sh) => {
-              if (
-                sh.link?.type === "shortcut" &&
-                targetIds.includes(sh.link.targetId)
-              ) {
-                simSwitchStates[sh.id] = targetOn;
-              }
+          mainSwitchBusyMap[shape.id] = true;
+          try {
+            simSwitchStates[shape.id] = targetOn;
+            renderCanvas();
+            const demoShapes = [];
+            building.floors.forEach((fl) => {
+              fl.shapes.forEach((sh) => {
+                if (
+                  sh.link?.type === "shortcut" &&
+                  targetIds.includes(sh.link.targetId)
+                ) {
+                  demoShapes.push(sh);
+                }
+              });
             });
-          });
-          renderCanvas();
+            for (let i = 0; i < demoShapes.length; i++) {
+              if (i > 0) {
+                await new Promise((r) => setTimeout(r, MAIN_SWITCH_STEP_MS));
+              }
+              simSwitchStates[demoShapes[i].id] = targetOn;
+              renderCanvas();
+            }
+          } finally {
+            mainSwitchBusyMap[shape.id] = false;
+          }
           return showToast(`${label} ${targetOn ? "ON" : "OFF"} (Demo mode)`);
         }
 
@@ -7624,6 +7639,18 @@
         let okCount = 0;
         let authMismatchCount = 0;
         let anyStateChanged = false;
+
+        // Smooth 150ms pacing across all requests (same-host & cross-host)
+        let nextSlotAt = Date.now();
+        const waitForNextSlot = async (minGapMs = 0) => {
+          const now = Date.now();
+          const targetAt = Math.max(now + minGapMs, nextSlotAt);
+          const waitMs = targetAt - now;
+          nextSlotAt = targetAt + MAIN_SWITCH_STEP_MS;
+          if (waitMs > 0) {
+            await new Promise((r) => setTimeout(r, waitMs));
+          }
+        };
 
         // Group by host:port -> rawKey so we NEVER fire parallel bursts at one host
         const hostMap = new Map();
@@ -7691,8 +7718,10 @@
                 const portPart = portNum !== 80 ? `:${portNum}` : "";
                 const url = `http://${host}${portPart}/api/switch/toggle`;
 
-                // Run switches on this host ONE BY ONE and abort immediately on first error
+                // Run switches on this host ONE BY ONE with 150ms gap
                 for (let i = 0; i < scGroup.length; i++) {
+                  await waitForNextSlot(i > 0 ? MAIN_SWITCH_STEP_MS : 0);
+
                   const sc = scGroup[i];
                   const matching = allShortcuts.filter((item) =>
                     isSamePhysicalSwitch(item, sc),
@@ -7740,6 +7769,10 @@
                       shortcutOnlineStatus[item.id] = "online";
                     });
 
+                    // Live cascade update on the SVG map as each switch toggles
+                    applyHubStatesToShapes();
+                    renderCanvas();
+
                     const gKey = getAuthGroupKey(host, portNum, rawKey);
                     if (!succeededGroups.has(gKey)) {
                       succeededGroups.set(
@@ -7776,6 +7809,8 @@
                           shortcutOnlineStatus[item.id] = "offline";
                         });
                     }
+                    applyHubStatesToShapes();
+                    renderCanvas();
                     break;
                   } finally {
                     clearTimeout(timer);
@@ -9289,8 +9324,14 @@
           Number(getHubConfig()?.settings?.shortcutSyncMs) || 2500,
         );
         designSyncTimer = setInterval(async () => {
-          if (document.hidden || isDesignSyncInFlight || appMode !== "sim")
+          if (
+            document.hidden ||
+            isDesignSyncInFlight ||
+            appMode !== "sim" ||
+            Object.values(mainSwitchBusyMap).some(Boolean)
+          ) {
             return;
+          }
           isDesignSyncInFlight = true;
           try {
             await syncAllDesignShortcuts(true);
