@@ -20,6 +20,10 @@
 #include <SPIFFS.h>
 #include <math.h>
 #include "mbedtls/sha256.h"
+#include <WiFiUdp.h>
+#include "lwip/ip_addr.h"
+#include "ping/ping_sock.h"
+#undef INADDR_NONE  // Keep Arduino's IPAddress INADDR_NONE instead of lwIP's u32_t macro
 
 // Explicit ESPAsyncWebServer method bitmasks (avoids collision with WebServer.h included by WiFiManager.h)
 static constexpr WebRequestMethod ASYNC_GET = AsyncWebRequestMethod::HTTP_GET;
@@ -77,6 +81,11 @@ static const char *CONFIG_PATH = "/config.json";
 static const char *CONFIG_TMP_PATH = "/config.tmp";
 static const char *DESIGN_PATH = "/design.json";
 static const char *DESIGN_TMP_PATH = "/design.tmp";
+
+// Add these 3 lines:
+static const char *WOL_PATH = "/wol.json";
+static const char *WOL_TMP_PATH = "/wol.tmp";
+static constexpr size_t MAX_WOL_BYTES = 16384;  // 16 KB (matches WOL_MAX_BYTES in wol.html)
 
 static const uint32_t MIN_FREE_HEAP_FOR_FILES = 12000;
 static const uint32_t MIN_FREE_HEAP_FOR_UPLOAD = 16000;
@@ -818,6 +827,40 @@ bool scanIotOnly = true;
 bool scanWantMqtt = false;
 char scanGateway[20] = "";
 char scanTld[16] = ".local";
+
+// Deferred Non-Blocking Wake-on-LAN Sender
+struct WolWakeJob {
+  bool active = false;
+  uint8_t packet[102];
+  IPAddress broadcastIp;
+  uint16_t port = 9;
+  uint8_t repeatTotal = 3;
+  uint8_t sentCount = 0;
+  uint16_t delayMs = 75;
+  unsigned long nextSendAt = 0;
+};
+WolWakeJob wolWakeJob;
+
+// Non-Blocking ICMP Ping Queue (ESPAsyncWebServer v2 & v3 safe - never returns 501)
+static constexpr uint8_t MAX_WOL_PING_QUEUE = 12;
+struct WolPingJob {
+  bool inUse = false;
+  bool started = false;
+  bool done = false;
+  bool online = false;
+  uint32_t ms = 0;
+  uint32_t jobId = 0;
+  unsigned long finishedAt = 0;
+  char ip[20] = "";
+};
+WolPingJob wolPingJobs[MAX_WOL_PING_QUEUE];
+uint32_t wolPingNextJobId = 1;
+int8_t wolPingActiveSlot = -1;
+esp_ping_handle_t wolPingHandle = nullptr;
+unsigned long wolPingStartedMs = 0;
+volatile bool wolPingOnline = false;
+volatile uint32_t wolPingMs = 0;
+volatile bool wolPingFinished = false;
 
 // Zero-RAM-Buffer Streaming Upload Session (for /api/config & /api/design)
 struct StreamUploadSession {
@@ -3079,6 +3122,216 @@ void serviceNativeMdnsScan() {
   }
 }
 
+bool parseMacAddress(const String &macStr, uint8_t out[6]) {
+  int byteIdx = 0;
+  int highNibble = -1;
+  for (size_t i = 0; i < macStr.length(); i++) {
+    char c = macStr[i];
+    if (c == ':' || c == '-' || c == ' ') continue;
+    int val = -1;
+    if (c >= '0' && c <= '9') val = c - '0';
+    else if (c >= 'A' && c <= 'F') val = c - 'A' + 10;
+    else if (c >= 'a' && c <= 'f') val = c - 'a' + 10;
+    else return false;
+
+    if (highNibble < 0) {
+      highNibble = val;
+    } else {
+      if (byteIdx >= 6) return false;
+      out[byteIdx++] = (uint8_t)((highNibble << 4) | val);
+      highNibble = -1;
+    }
+  }
+  return (byteIdx == 6 && highNibble < 0);
+}
+
+void serviceWolWake() {
+  if (!wolWakeJob.active) return;
+
+  unsigned long now = millis();
+  if (wolWakeJob.nextSendAt != 0 && (int32_t)(now - wolWakeJob.nextSendAt) < 0) return;
+
+  uint8_t pkt[102];
+  IPAddress bcast;
+  uint16_t port = 9;
+
+  if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
+    if (!wolWakeJob.active) {
+      xSemaphoreGive(asyncReqMutex);
+      return;
+    }
+    memcpy(pkt, wolWakeJob.packet, sizeof(pkt));
+    bcast = wolWakeJob.broadcastIp;
+    port = wolWakeJob.port;
+    xSemaphoreGive(asyncReqMutex);
+  } else {
+    return;
+  }
+
+  // Send 1 UDP Magic Packet outside mutex
+  bool ok = false;
+  if (WiFi.status() == WL_CONNECTED) {
+    WiFiUDP udp;
+    if (udp.begin(0) && udp.beginPacket(bcast, port)) {
+      size_t written = udp.write(pkt, sizeof(pkt));
+      ok = (written == sizeof(pkt)) && (udp.endPacket() == 1);
+    }
+    udp.stop();
+  }
+
+  bool finished = false;
+  uint8_t totalSent = 0;
+
+  if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(300)) == pdTRUE) {
+    if (ok) wolWakeJob.sentCount++;
+    totalSent = wolWakeJob.sentCount;
+    if (ok && wolWakeJob.sentCount < wolWakeJob.repeatTotal) {
+      wolWakeJob.nextSendAt = millis() + wolWakeJob.delayMs;
+      if (wolWakeJob.nextSendAt == 0) wolWakeJob.nextSendAt = 1;
+    } else {
+      wolWakeJob.active = false;
+      finished = true;
+    }
+    xSemaphoreGive(asyncReqMutex);
+  }
+
+  if (finished) {
+    if (totalSent > 0) notifyStorage();
+    Serial.printf("[WOL] Sent %u packet(s) -> %s:%u\n",
+                  totalSent, bcast.toString().c_str(), port);
+  }
+}
+
+static void onWolPingSuccess(esp_ping_handle_t hdl, void *args) {
+  (void)args;
+  uint32_t elapsed = 0;
+  esp_ping_get_profile(hdl, ESP_PING_PROF_TIMEGAP, &elapsed, sizeof(elapsed));
+  wolPingMs = (elapsed == 0) ? 1 : elapsed;
+  wolPingOnline = true;
+}
+
+static void onWolPingEnd(esp_ping_handle_t hdl, void *args) {
+  (void)hdl;
+  (void)args;
+  wolPingFinished = true;
+}
+
+void serviceWolPing() {
+  unsigned long now = millis();
+
+  // 0. Garbage-collect finished slots if a browser tab disconnected early
+  if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    for (uint8_t i = 0; i < MAX_WOL_PING_QUEUE; i++) {
+      if (wolPingJobs[i].inUse && wolPingJobs[i].done && (now - wolPingJobs[i].finishedAt >= 10000UL)) {
+        wolPingJobs[i].inUse = false;
+      }
+    }
+    xSemaphoreGive(asyncReqMutex);
+  }
+
+  // 1. Finish active ping session as soon as it succeeds, completes, or times out
+  if (wolPingActiveSlot >= 0) {
+    bool timedOut = (now - wolPingStartedMs >= 3500UL);
+    if (!wolPingFinished && !wolPingOnline && !timedOut) return;
+
+    if (wolPingHandle) {
+      esp_ping_stop(wolPingHandle);
+      esp_ping_delete_session(wolPingHandle);
+      wolPingHandle = nullptr;
+    }
+
+    char doneIp[20] = "";
+    if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(300)) == pdTRUE) {
+      WolPingJob &j = wolPingJobs[wolPingActiveSlot];
+      strncpy(doneIp, j.ip, sizeof(doneIp) - 1);
+      j.online = (bool)wolPingOnline;
+      j.ms = (uint32_t)wolPingMs;
+      j.done = true;
+      j.finishedAt = millis();
+      xSemaphoreGive(asyncReqMutex);
+    }
+
+    Serial.printf("[WOL-PING] %s -> %s (%lums)\n",
+                  doneIp,
+                  wolPingOnline ? "ONLINE" : "OFFLINE",
+                  (unsigned long)wolPingMs);
+
+    wolPingActiveSlot = -1;
+    return;
+  }
+
+  // 2. Pick oldest queued ping job (FIFO by jobId)
+  int8_t pickSlot = -1;
+  uint32_t bestId = 0xFFFFFFFFUL;
+  char nextIp[20] = "";
+
+  if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+    for (uint8_t i = 0; i < MAX_WOL_PING_QUEUE; i++) {
+      if (wolPingJobs[i].inUse && !wolPingJobs[i].started && !wolPingJobs[i].done) {
+        if (pickSlot < 0 || (int32_t)(wolPingJobs[i].jobId - bestId) < 0) {
+          pickSlot = (int8_t)i;
+          bestId = wolPingJobs[i].jobId;
+        }
+      }
+    }
+    if (pickSlot >= 0) {
+      wolPingJobs[pickSlot].started = true;
+      strncpy(nextIp, wolPingJobs[pickSlot].ip, sizeof(nextIp) - 1);
+      nextIp[sizeof(nextIp) - 1] = '\0';
+    }
+    xSemaphoreGive(asyncReqMutex);
+  }
+
+  if (pickSlot < 0) return;
+
+  IPAddress parsed;
+  if (!parsed.fromString(nextIp) || WiFi.status() != WL_CONNECTED) {
+    if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
+      wolPingJobs[pickSlot].online = false;
+      wolPingJobs[pickSlot].done = true;
+      wolPingJobs[pickSlot].finishedAt = millis();
+      xSemaphoreGive(asyncReqMutex);
+    }
+    return;
+  }
+
+  ip_addr_t targetAddr;
+  memset(&targetAddr, 0, sizeof(targetAddr));
+  IP_ADDR4(&targetAddr, parsed[0], parsed[1], parsed[2], parsed[3]);
+
+  wolPingOnline = false;
+  wolPingMs = 0;
+  wolPingFinished = false;
+  wolPingStartedMs = millis();
+
+  esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+  cfg.target_addr = targetAddr;
+  cfg.count = 3;
+  cfg.interval_ms = 150;
+  cfg.timeout_ms = 600;
+  cfg.task_stack_size = 3072;
+
+  esp_ping_callbacks_t cbs = {};
+  cbs.on_ping_success = onWolPingSuccess;
+  cbs.on_ping_end = onWolPingEnd;
+
+  if (esp_ping_new_session(&cfg, &cbs, &wolPingHandle) == ESP_OK && esp_ping_start(wolPingHandle) == ESP_OK) {
+    wolPingActiveSlot = pickSlot;
+  } else {
+    Serial.printf("[WOL-PING] Failed to start ping session for %s\n", nextIp);
+    if (wolPingHandle) {
+      esp_ping_delete_session(wolPingHandle);
+      wolPingHandle = nullptr;
+    }
+    if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
+      wolPingJobs[pickSlot].online = false;
+      wolPingJobs[pickSlot].done = true;
+      wolPingJobs[pickSlot].finishedAt = millis();
+      xSemaphoreGive(asyncReqMutex);
+    }
+  }
+}
+
 // ============================================================================
 // 16. WEB SERVER ROUTES (REGISTERED ONCE - SAFE RELAUNCH ON RECONNECT)
 // ============================================================================
@@ -3473,6 +3726,9 @@ void setupWebServer() {
   server.on("/design.html", ASYNC_GET, [](AsyncWebServerRequest *req) {
     sendWebFile(req, "/design.html", "text/html", false);
   });
+  server.on("/wol.html", ASYNC_GET, [](AsyncWebServerRequest *req) {
+    sendWebFile(req, "/wol.html", "text/html", false);
+  });
 
   // --- Favicons (Cached 24h to cut redundant traffic) ---
   server.on("/index.svg", ASYNC_GET, [](AsyncWebServerRequest *req) {
@@ -3509,6 +3765,7 @@ void setupWebServer() {
     d["gateway"] = connected ? WiFi.gatewayIP().toString() : netCfg.gateway;
     d["subnet"] = connected ? WiFi.subnetMask().toString() : netCfg.subnet;
     d["dns"] = connected ? WiFi.dnsIP().toString() : netCfg.dns;
+    d["broadcastIp"] = connected ? WiFi.broadcastIP().toString() : "255.255.255.255";
     d["mac"] = WiFi.macAddress();
     d["rssi"] = connected ? WiFi.RSSI() : 0;
     d["mdns"] = netCfg.mdnsHost + ".local";
@@ -3585,6 +3842,204 @@ void setupWebServer() {
     [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
       handleStreamBody(req, data, len, index, total, DESIGN_TMP_PATH,
                        DESIGN_PATH, MAX_DESIGN_BYTES, false);
+    });
+
+
+  // --- 1. Register longer sub-routes FIRST (/api/wol/wake & /api/wol/ping) ---
+  // --- POST /api/wol/wake (Queues non-blocking UDP packets & responds immediately) ---
+  server.on(
+    "/api/wol/wake", ASYNC_POST,
+    [](AsyncWebServerRequest *req) {
+      SmallJsonBody *buf = static_cast<SmallJsonBody *>(req->_tempObject);
+      String macStr, bcastStr;
+      bool useAutoBcast = true;
+      int port = 9, repeat = 3, delayMs = 75;
+
+      if (buf && !buf->overflow && buf->len > 0) {
+        JsonDocument doc(&psramAllocator);
+        if (!deserializeJson(doc, buf->data)) {
+          macStr = String(doc["mac"] | "");
+          useAutoBcast = doc["useAutoBroadcast"].is<bool>() ? doc["useAutoBroadcast"].as<bool>() : true;
+          bcastStr = String(doc["broadcastIp"] | "");
+          bcastStr.trim();
+          port = doc["port"] | 9;
+          repeat = doc["repeat"] | 3;
+          delayMs = doc["delayMs"] | 75;
+        }
+      }
+      if (buf) {
+        delete buf;
+        req->_tempObject = nullptr;
+      }
+
+      if (WiFi.status() != WL_CONNECTED) {
+        req->send(503, "application/json", "{\"ok\":false,\"error\":\"WiFi not connected\"}");
+        return;
+      }
+
+      uint8_t macBytes[6];
+      if (!parseMacAddress(macStr, macBytes)) {
+        req->send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid MAC address\"}");
+        return;
+      }
+
+      IPAddress targetBcast;
+      if (useAutoBcast || bcastStr.isEmpty()) {
+        targetBcast = WiFi.broadcastIP();
+      } else if (!targetBcast.fromString(bcastStr)) {
+        req->send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid Broadcast IP\"}");
+        return;
+      }
+
+      if (port < 1 || port > 65535) port = 9;
+      if (repeat < 1) repeat = 1;
+      if (repeat > 20) repeat = 20;
+      if (delayMs < 10) delayMs = 10;
+      if (delayMs > 2000) delayMs = 2000;
+
+      if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(200)) != pdTRUE) {
+        req->send(503, "application/json", "{\"ok\":false,\"error\":\"Hub busy\"}");
+        return;
+      }
+      if (wolWakeJob.active) {
+        xSemaphoreGive(asyncReqMutex);
+        req->send(503, "application/json", "{\"ok\":false,\"error\":\"Another wake in progress\"}");
+        return;
+      }
+
+      // Build 102-byte Magic Packet: 6x 0xFF followed by 16x MAC
+      memset(wolWakeJob.packet, 0xFF, 6);
+      for (int i = 0; i < 16; i++) {
+        memcpy(wolWakeJob.packet + 6 + (i * 6), macBytes, 6);
+      }
+      wolWakeJob.broadcastIp = targetBcast;
+      wolWakeJob.port = (uint16_t)port;
+      wolWakeJob.repeatTotal = (uint8_t)repeat;
+      wolWakeJob.sentCount = 0;
+      wolWakeJob.delayMs = (uint16_t)delayMs;
+      wolWakeJob.nextSendAt = 0;
+      wolWakeJob.active = true;
+      xSemaphoreGive(asyncReqMutex);
+
+      // Respond immediately (prevents HTTP 501 on ESPAsyncWebServer v3.x)
+      JsonDocument out(&psramAllocator);
+      out["ok"] = true;
+      out["packetsSent"] = repeat;
+      out["broadcastIp"] = targetBcast.toString();
+      out["port"] = port;
+      AsyncResponseStream *res = req->beginResponseStream("application/json");
+      res->addHeader("Cache-Control", "no-store");
+      serializeJson(out, *res);
+      req->send(res);
+    },
+    nullptr, handleSmallJsonBody);
+
+  // --- GET /api/wol/ping?ip=x.x.x.x (Queued ICMP ping via chunked RESPONSE_TRY_AGAIN) ---
+  server.on("/api/wol/ping", ASYNC_GET, [](AsyncWebServerRequest *req) {
+    if (WiFi.status() != WL_CONNECTED) {
+      req->send(503, "application/json", "{\"ok\":false,\"online\":false,\"ms\":null}");
+      return;
+    }
+    if (!req->hasParam("ip")) {
+      req->send(400, "application/json", "{\"ok\":false,\"online\":false,\"ms\":null}");
+      return;
+    }
+
+    String ipStr = req->getParam("ip")->value();
+    ipStr.trim();
+    IPAddress parsedIp;
+    if (!parsedIp.fromString(ipStr)) {
+      req->send(400, "application/json", "{\"ok\":false,\"online\":false,\"ms\":null}");
+      return;
+    }
+
+    if (parsedIp == WiFi.localIP()) {
+      req->send(200, "application/json", "{\"ok\":true,\"online\":true,\"ms\":1}");
+      return;
+    }
+
+    if (xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(200)) != pdTRUE) {
+      req->send(503, "application/json", "{\"ok\":false,\"online\":false,\"ms\":null}");
+      return;
+    }
+
+    int8_t slotIdx = -1;
+    for (uint8_t i = 0; i < MAX_WOL_PING_QUEUE; i++) {
+      if (!wolPingJobs[i].inUse) {
+        slotIdx = (int8_t)i;
+        break;
+      }
+    }
+    if (slotIdx < 0) {
+      xSemaphoreGive(asyncReqMutex);
+      req->send(503, "application/json", "{\"ok\":false,\"online\":false,\"ms\":null}");
+      return;
+    }
+
+    uint32_t jobId = wolPingNextJobId++;
+    if (wolPingNextJobId == 0) wolPingNextJobId = 1;
+
+    WolPingJob &slot = wolPingJobs[slotIdx];
+    slot.inUse = true;
+    slot.started = false;
+    slot.done = false;
+    slot.online = false;
+    slot.ms = 0;
+    slot.jobId = jobId;
+    slot.finishedAt = 0;
+    strncpy(slot.ip, ipStr.c_str(), sizeof(slot.ip) - 1);
+    slot.ip[sizeof(slot.ip) - 1] = '\0';
+    xSemaphoreGive(asyncReqMutex);
+
+    AsyncWebServerResponse *res = req->beginChunkedResponse(
+      "application/json",
+      [slotIdx, jobId](uint8_t *buffer, size_t maxLen, size_t index) -> size_t {
+        if (index > 0) return 0;
+        if (!asyncReqMutex || xSemaphoreTake(asyncReqMutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+          return RESPONSE_TRY_AGAIN;
+        }
+        WolPingJob &j = wolPingJobs[slotIdx];
+        if (!j.inUse || j.jobId != jobId) {
+          xSemaphoreGive(asyncReqMutex);
+          return 0;
+        }
+        if (!j.done) {
+          xSemaphoreGive(asyncReqMutex);
+          return RESPONSE_TRY_AGAIN;
+        }
+        bool online = j.online;
+        uint32_t ms = j.ms;
+        j.inUse = false;
+        xSemaphoreGive(asyncReqMutex);
+
+        int n = online
+                  ? snprintf((char *)buffer, maxLen, "{\"ok\":true,\"online\":true,\"ms\":%lu}", (unsigned long)ms)
+                  : snprintf((char *)buffer, maxLen, "{\"ok\":true,\"online\":false,\"ms\":null}");
+        if (n <= 0) return 0;
+        if ((size_t)n >= maxLen) n = (int)maxLen - 1;
+        return (size_t)n;
+      });
+    res->addHeader("Cache-Control", "no-store");
+    req->send(res);
+  });
+
+  // --- 2. Register parent /api/wol routes AFTER sub-routes (NO duplicates above!) ---
+
+  // --- GET /api/wol (Streams /wol.json directly from flash) ---
+  server.on("/api/wol", ASYNC_GET, [](AsyncWebServerRequest *req) {
+    sendStoredJsonFile(req, WOL_PATH, "{\"devices\":[]}");
+  });
+
+  // --- POST /api/wol (Zero-RAM-buffer streaming write) ---
+  server.on(
+    "/api/wol", ASYNC_POST,
+    [](AsyncWebServerRequest *req) {
+      finalizeStreamUpload(req);
+    },
+    nullptr,
+    [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+      handleStreamBody(req, data, len, index, total, WOL_TMP_PATH,
+                       WOL_PATH, MAX_WOL_BYTES, false);
     });
 
   // --- POST /api/time/sync (Non-blocking NTP + Timezone sync) ---
@@ -3734,6 +4189,8 @@ void setupWebServer() {
       if (hubFS && xSemaphoreTake(fsMutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
         if (hubFS->exists(DESIGN_PATH)) hubFS->remove(DESIGN_PATH);
         if (hubFS->exists(DESIGN_TMP_PATH)) hubFS->remove(DESIGN_TMP_PATH);
+        if (hubFS->exists(WOL_PATH)) hubFS->remove(WOL_PATH);
+        if (hubFS->exists(WOL_TMP_PATH)) hubFS->remove(WOL_TMP_PATH);
         xSemaphoreGive(fsMutex);
       }
       deviceListReloadPending = true;
@@ -3782,6 +4239,8 @@ void setupWebServer() {
         if (hubFS->exists(CONFIG_TMP_PATH)) hubFS->remove(CONFIG_TMP_PATH);
         if (hubFS->exists(DESIGN_PATH)) hubFS->remove(DESIGN_PATH);
         if (hubFS->exists(DESIGN_TMP_PATH)) hubFS->remove(DESIGN_TMP_PATH);
+        if (hubFS->exists(WOL_PATH)) hubFS->remove(WOL_PATH);
+        if (hubFS->exists(WOL_TMP_PATH)) hubFS->remove(WOL_TMP_PATH);
         xSemaphoreGive(fsMutex);
       }
 
@@ -3903,6 +4362,7 @@ void setup() {
     // Clean any incomplete temporary files left by an unexpected power loss
     if (hubFS->exists(CONFIG_TMP_PATH)) hubFS->remove(CONFIG_TMP_PATH);
     if (hubFS->exists(DESIGN_TMP_PATH)) hubFS->remove(DESIGN_TMP_PATH);
+    if (hubFS->exists(WOL_TMP_PATH)) hubFS->remove(WOL_TMP_PATH);
     Serial.printf("[OK] %s mounted (%llu / %llu KB used)\n",
                   fsTypeName,
                   (unsigned long long)(fsUsedBytes() / 1024ULL),
@@ -4053,10 +4513,12 @@ void loop() {
     }
   }
 
-  // 6. Hardware LED/Buzzer feedback, BOOT button auth & native mDNS scan
+  // 6. Hardware LED/Buzzer feedback, BOOT button auth, WOL & native mDNS scan
   serviceNotifyStorage();
   serviceUploadForgetButton();
   serviceNativeMdnsScan();
+  serviceWolWake();
+  serviceWolPing();
   serviceOledDisplay();
 
   // 7. Launch WiFi Config Portal safely after HTTP response has flushed

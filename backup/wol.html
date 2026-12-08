@@ -1267,7 +1267,7 @@
               type="number"
               id="wolPingRetries"
               class="input input-mono"
-              value="10"
+              value="5"
               min="0"
               max="30"
             />
@@ -1989,8 +1989,7 @@
         document.getElementById("wolTargetIp").value = dev?.targetIp || "";
         document.getElementById("wolRepeat").value = dev?.repeat ?? 3;
         document.getElementById("wolDelay").value = dev?.delayMs ?? 75;
-        document.getElementById("wolPingRetries").value =
-          dev?.pingRetries ?? 10;
+        document.getElementById("wolPingRetries").value = dev?.pingRetries ?? 5;
         document.getElementById("wolConfirmWake").checked = !!dev?.confirmWake;
         document.getElementById("wolNote").value = dev?.note || "";
 
