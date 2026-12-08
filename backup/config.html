@@ -1473,6 +1473,26 @@
             </div>
           </div>
         </div>
+
+        <!-- 5. Wake On LAN -->
+        <div class="card-box">
+          <h3>5. Wake On LAN</h3>
+          <div class="toggle-row" style="padding: 0">
+            <div>
+              <div class="toggle-title">Wake On LAN Manager</div>
+              <div class="toggle-desc">
+                Wake local PCs &amp; servers with UDP magic packets
+              </div>
+            </div>
+            <a
+              href="wol.html"
+              class="btn btn-primary"
+              style="text-decoration: none; white-space: nowrap"
+            >
+              Open WOL
+            </a>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 6: SCAN DEVICES -->
@@ -2380,7 +2400,7 @@
             "
           >
             Download a JSON backup of all your devices, shortcuts, groups,
-            favorites, preferences and designs
+            favorites, preferences, designs and WOL target
           </p>
           <div style="display: flex; gap: 10px; flex-wrap: wrap">
             <button class="btn btn-primary" onclick="exportBackup()">
@@ -2963,6 +2983,9 @@
       let pendingImportedDesigns = null;
       let NVS_MAX_BYTES = 16384;
       let DESIGN_MAX_BYTES = 65536;
+      const WOL_STORAGE_KEY = "esp_iot_hub_wol_v1";
+      let pendingImportedWol = null;
+      let WOL_MAX_BYTES = 16384;
       const KEY_SALT = "esp32_nvs_hub_v1_secret";
 
       const SWATCHES = [
@@ -7412,6 +7435,61 @@
         }
       }
 
+      function sanitizeWolBackup(raw) {
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.devices)
+            ? raw.devices
+            : [];
+        return {
+          devices: list
+            .filter((d) => d && typeof d === "object" && d.mac)
+            .map((d, idx) => ({
+              id: d.id || `wol_${Date.now().toString(36)}_${idx}`,
+              name: String(d.name || `PC ${idx + 1}`).trim(),
+              mac: String(d.mac).toUpperCase().trim(),
+              useAutoBroadcast: d.useAutoBroadcast !== false,
+              broadcastIp: String(d.broadcastIp || "").trim(),
+              port: Math.min(65535, Math.max(1, Number(d.port) || 9)),
+              targetIp: String(d.targetIp || "").trim(),
+              repeat: Math.min(20, Math.max(1, Number(d.repeat) || 3)),
+              delayMs: Math.min(2000, Math.max(10, Number(d.delayMs) || 75)),
+              pingRetries: Math.min(
+                30,
+                Math.max(
+                  0,
+                  d.pingRetries === undefined ? 10 : Number(d.pingRetries),
+                ),
+              ),
+              confirmWake: !!d.confirmWake,
+              note: String(d.note || "").trim(),
+              icon: d.icon || "pc",
+              color: d.color || "#38bdf8",
+            })),
+        };
+      }
+
+      async function loadAllSavedWol() {
+        if (pendingImportedWol !== null) return pendingImportedWol;
+        if (!isOfflinePreview) {
+          try {
+            const res = await fetch("/api/wol", { cache: "no-store" });
+            if (res.ok) {
+              const data = sanitizeWolBackup(await res.json());
+              localStorage.setItem(WOL_STORAGE_KEY, JSON.stringify(data));
+              return data;
+            }
+          } catch (_) {}
+        }
+        try {
+          return sanitizeWolBackup(
+            JSON.parse(localStorage.getItem(WOL_STORAGE_KEY)),
+          );
+        } catch {
+          return { devices: [] };
+        }
+      }
+
       function isDesktopMode() {
         return window.innerWidth >= 960;
       }
@@ -7526,12 +7604,23 @@
             );
           }
         }
+        if (pendingImportedWol !== null) {
+          const wolBytes = new TextEncoder().encode(
+            JSON.stringify(pendingImportedWol),
+          ).length;
+          if (wolBytes > WOL_MAX_BYTES) {
+            return showToast(
+              `Error: WOL data exceeds ${fmtKbOrMb(WOL_MAX_BYTES / 1024)} limit!`,
+            );
+          }
+        }
 
         const btn = document.getElementById("saveNvsBtn");
         btn.disabled = true;
         btn.textContent = "Saving...";
 
         const hadDesigns = pendingImportedDesigns !== null;
+        const hadWol = pendingImportedWol !== null;
 
         try {
           if (!isOfflinePreview) {
@@ -7568,6 +7657,23 @@
             pendingImportedDesigns = null;
           }
 
+          // Commit restored WOL devices only if backend write succeeds
+          if (pendingImportedWol !== null) {
+            if (!isOfflinePreview) {
+              const wRes = await fetch("/api/wol", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(pendingImportedWol),
+              });
+              if (!wRes.ok) throw new Error("ESP32 WOL write failed");
+            }
+            localStorage.setItem(
+              WOL_STORAGE_KEY,
+              JSON.stringify(pendingImportedWol),
+            );
+            pendingImportedWol = null;
+          }
+
           isDirty = false;
           pendingReorderAuth.clear();
           document.getElementById("saveStatus").textContent = isOfflinePreview
@@ -7584,8 +7690,8 @@
               .catch(() => {});
           }
           showToast(
-            hadDesigns
-              ? "Configuration & designs saved!"
+            hadDesigns || hadWol
+              ? "Configuration, designs & WOL saved!"
               : "Configuration saved!",
           );
           if (
@@ -7612,7 +7718,7 @@
           showToast(e.message || "Error saving to ESP32 NVS");
         } finally {
           btn.disabled = false;
-          btn.textContent = "Save to ESP32";
+          btn.textContent = "Save Settings";
         }
       }
 
@@ -7657,11 +7763,13 @@
 
         try {
           const allDesigns = await loadAllSavedDesigns();
+          const allWol = await loadAllSavedWol();
           const fullBackup = {
-            backupVersion: 2,
+            backupVersion: 3,
             exportedAt: new Date().toISOString(),
             ...config,
             designs: allDesigns,
+            wol: allWol,
           };
 
           const blob = new Blob([JSON.stringify(fullBackup, null, 2)], {
@@ -7676,7 +7784,7 @@
           a.remove();
           setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
           showToast(
-            `Exported full backup (${allDesigns.length} design${allDesigns.length === 1 ? "" : "s"} included)!`,
+            `Exported backup (${allDesigns.length} design, ${allWol.devices.length} WOL)!`,
           );
         } finally {
           setBackupLoadingModal(false);
@@ -7731,12 +7839,19 @@
               designMsg = ` + ${pendingImportedDesigns.length} design(s)`;
             }
 
+            // 3. Restore Wake-on-LAN devices (if present in backup)
+            let wolMsg = "";
+            if (parsed.wol !== undefined && parsed.wol !== null) {
+              pendingImportedWol = sanitizeWolBackup(parsed.wol);
+              wolMsg = ` + ${pendingImportedWol.devices.length} WOL`;
+            }
+
             markDirty();
             applyTheme();
             await waitForNextPaint();
             renderAll();
             showToast(
-              `Backup restored${designMsg}! Click "Save to ESP32" to apply.`,
+              `Backup restored${designMsg}${wolMsg}! Click "Save Settings" to apply.`,
             );
           } catch {
             showToast("Invalid backup JSON file");
@@ -7883,15 +7998,22 @@
         config.groups = [{ id: "g1", name: "General", color: "#38bdf8" }];
         config.favorites = [];
         pendingImportedDesigns = null;
+        pendingImportedWol = null;
 
         localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
         localStorage.removeItem(DESIGN_STORAGE_KEY);
+        localStorage.removeItem(WOL_STORAGE_KEY);
         localStorage.removeItem("hub_collapsed_groups");
 
         if (!isOfflinePreview) {
           await fetch("/api/reset?mode=data", { method: "POST" }).catch(
             () => {},
           );
+          await fetch("/api/wol", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ devices: [] }),
+          }).catch(() => {});
           await fetch("/api/config", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -7920,7 +8042,7 @@
               "• Time & NTP NVS (pool.ntp.org, UTC+5.5, Last Sync)\n" +
               "• Users & Login Policies (reverts to esp / 456456)\n\n" +
               "WILL BE KEPT:\n" +
-              "• Saved WiFi SSID/Password, Devices, Shortcuts, Groups, Favorites & 2D Designs",
+              "• Saved WiFi SSID/Password, Devices, Shortcuts, Groups, Favorites, 2D Building Designs & WOL devices.",
           )
         )
           return;
@@ -7982,6 +8104,9 @@
 
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(DESIGN_STORAGE_KEY);
+        localStorage.removeItem(WOL_STORAGE_KEY);
+        pendingImportedDesigns = null;
+        pendingImportedWol = null;
         localStorage.removeItem("hub_view_mode");
         localStorage.removeItem("hub_collapsed_groups");
         clearLockoutData();
