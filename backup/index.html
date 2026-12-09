@@ -2684,6 +2684,12 @@
       const KEY_SALT = "esp32_nvs_hub_v1_secret";
       const DESIGN_STORAGE_KEY = "esp_iot_hub_building_design_v1";
       let savedBuildings = [];
+      const WOL_STORAGE_KEY = "esp_iot_hub_wol_v1";
+      let wolDevices = [];
+      let wolStatus = {};
+      let wolLatency = {};
+      let wolWakeText = {};
+      const wolWakeAborts = new Map();
 
       const ICONS = {
         chip: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
@@ -2730,6 +2736,11 @@
         flame:
           '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
         star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+        laptop:
+          '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+        server:
+          '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
+        nas: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',
       };
 
       /* ==========================================================================
@@ -4651,6 +4662,7 @@
             await Promise.all([
               syncDeviceStatuses(true),
               syncAllShortcuts(false),
+              pingAllWolDevices(),
             ]);
             await new Promise((r) => setTimeout(r, 1200));
             await syncDeviceStatuses(false);
@@ -4752,11 +4764,362 @@
               dot.className = `dot ${bundleSt}`;
             });
         });
+
+        wolDevices.forEach((dev) => {
+          const st =
+            wolStatus[dev.id] || (dev.targetIp ? "checking" : "unknown");
+          const isWaking = st === "waking";
+          const isOnline = st === "online";
+          const dotClass = isWaking
+            ? "checking"
+            : st === "unknown"
+              ? "online"
+              : st;
+          const ms = wolLatency[dev.id];
+          const subText =
+            wolWakeText[dev.id] ||
+            (isOnline && ms
+              ? `${dev.targetIp} • ${ms}ms`
+              : dev.targetIp || dev.mac);
+          const metaText = wolWakeText[dev.id] || dev.note || dev.mac;
+
+          document
+            .querySelectorAll(`[data-wol-card-id="${dev.id}"]`)
+            .forEach((card) => {
+              card.classList.toggle("on", isOnline);
+              card.classList.toggle("busy", isWaking);
+            });
+          document
+            .querySelectorAll(`[data-wol-dot-id="${dev.id}"]`)
+            .forEach((dot) => {
+              dot.className = `dot ${dotClass}`;
+            });
+          document
+            .querySelectorAll(`[data-wol-sub-id="${dev.id}"]`)
+            .forEach((el) => {
+              el.textContent = subText;
+            });
+          document
+            .querySelectorAll(`[data-wol-meta-id="${dev.id}"]`)
+            .forEach((el) => {
+              el.textContent = metaText;
+            });
+          document
+            .querySelectorAll(`[data-wol-ping-id="${dev.id}"]`)
+            .forEach((badge) => {
+              if (isOnline && ms) {
+                badge.style.display = "inline-block";
+                badge.textContent = `${ms}ms`;
+              } else {
+                badge.style.display = "none";
+              }
+            });
+          document
+            .querySelectorAll(`[data-wol-ping-btn="${dev.id}"]`)
+            .forEach((btn) => {
+              btn.disabled = st === "checking" || isWaking;
+            });
+          document
+            .querySelectorAll(`[data-wol-pill-id="${dev.id}"]`)
+            .forEach((pill) => {
+              pill.textContent = isWaking ? "STOP" : "WAKE";
+            });
+          document
+            .querySelectorAll(`[data-wol-wake-btn="${dev.id}"]`)
+            .forEach((btn) => {
+              btn.textContent = isWaking ? "Stop" : "Wake";
+              const c = isWaking ? "var(--warn)" : "var(--ok)";
+              btn.style.borderColor = c;
+              btn.style.color = c;
+            });
+        });
       }
 
       /* ==========================================================================
          8. UI RENDERING (FAVORITES, SHORTCUTS, DEVICES & MODALS)
          ========================================================================== */
+      function sanitizeWolDevices(raw) {
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.devices)
+            ? raw.devices
+            : [];
+        return list
+          .filter((d) => d && typeof d === "object" && d.mac)
+          .map((d, idx) => ({
+            id: d.id || `wol_${idx}`,
+            name: String(d.name || `PC ${idx + 1}`).trim(),
+            mac: String(d.mac || "").trim(),
+            useAutoBroadcast: d.useAutoBroadcast !== false,
+            broadcastIp: String(d.broadcastIp || "").trim(),
+            port: Number(d.port) || 9,
+            targetIp: String(d.targetIp || "").trim(),
+            repeat: Number(d.repeat) || 3,
+            delayMs: Number(d.delayMs) || 75,
+            pingRetries:
+              d.pingRetries === undefined ? 5 : Number(d.pingRetries),
+            confirmWake: !!d.confirmWake,
+            note: String(d.note || "").trim(),
+            icon: d.icon || "pc",
+            color: d.color || "#38bdf8",
+            showInFavorites: !!d.showInFavorites,
+            showInShortcuts: !!d.showInShortcuts,
+            groups: Array.isArray(d.groups) ? d.groups : [],
+          }));
+      }
+
+      async function loadWolDevices() {
+        const prevJson = JSON.stringify(wolDevices);
+        if (!wolDevices.length) {
+          try {
+            const cached = localStorage.getItem(WOL_STORAGE_KEY);
+            if (cached) wolDevices = sanitizeWolDevices(JSON.parse(cached));
+          } catch (_) {}
+        }
+
+        if (!isOfflinePreview) {
+          try {
+            const res = await fetch("/api/wol", { cache: "no-store" });
+            if (res.ok) {
+              const fresh = await res.json();
+              wolDevices = sanitizeWolDevices(fresh);
+              localStorage.setItem(WOL_STORAGE_KEY, JSON.stringify(fresh));
+            }
+          } catch (_) {}
+        }
+
+        wolDevices.forEach((d) => {
+          if (!wolStatus[d.id]) {
+            wolStatus[d.id] = d.targetIp ? "checking" : "unknown";
+          }
+        });
+
+        if (JSON.stringify(wolDevices) !== prevJson) {
+          renderAll();
+        } else {
+          updateStatusIndicators();
+        }
+      }
+
+      async function pingSingleWol(id, event = null) {
+        if (event) event.stopPropagation();
+        const dev = wolDevices.find((d) => d.id === id);
+        if (!dev || !dev.targetIp) return;
+
+        wolStatus[id] = "checking";
+        updateStatusIndicators();
+
+        if (isOfflinePreview) {
+          await new Promise((r) => setTimeout(r, 250));
+          wolStatus[id] = "online";
+          wolLatency[id] = 5;
+          updateStatusIndicators();
+          return;
+        }
+
+        try {
+          const res = await fetch(
+            `/api/wol/ping?ip=${encodeURIComponent(dev.targetIp)}`,
+            { cache: "no-store" },
+          );
+          const data = await res.json();
+          wolStatus[id] = res.ok && data.online ? "online" : "offline";
+          wolLatency[id] =
+            res.ok && data.online && data.ms !== null ? Number(data.ms) : null;
+        } catch {
+          wolStatus[id] = "offline";
+          wolLatency[id] = null;
+        }
+        updateStatusIndicators();
+      }
+
+      async function pingAllWolDevices() {
+        const targets = wolDevices.filter((d) => d.targetIp);
+        for (const dev of targets) {
+          await pingSingleWol(dev.id);
+        }
+      }
+
+      async function wakeWolDevice(id, event = null) {
+        if (event) event.stopPropagation();
+        const dev = wolDevices.find((d) => d.id === id);
+        if (!dev) return;
+
+        if (wolWakeAborts.has(id)) {
+          wolWakeAborts.get(id).abort();
+          wolWakeAborts.delete(id);
+          wolStatus[id] = dev.targetIp ? "offline" : "unknown";
+          delete wolWakeText[id];
+          updateStatusIndicators();
+          // return showToast(`Stopped ${dev.name}`);
+        }
+
+        if (dev.confirmWake && !confirm(`Wake "${dev.name}"?`)) return;
+
+        triggerHaptic();
+        const ctrl = new AbortController();
+        wolWakeAborts.set(id, ctrl);
+        wolStatus[id] = "waking";
+        wolWakeText[id] = "Sending packet...";
+        updateStatusIndicators();
+
+        try {
+          if (!isOfflinePreview) {
+            const res = await fetch("/api/wol/wake", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                id: dev.id,
+                mac: dev.mac,
+                useAutoBroadcast: dev.useAutoBroadcast,
+                broadcastIp: dev.useAutoBroadcast ? "" : dev.broadcastIp,
+                port: dev.port,
+                repeat: dev.repeat,
+                delayMs: dev.delayMs,
+                targetIp: dev.targetIp,
+              }),
+              signal: ctrl.signal,
+            });
+            const data = await res.json().catch(() => ({ ok: false }));
+            if (!res.ok || data.ok === false) {
+              throw new Error(data.error || "Wake failed");
+            }
+          }
+
+          // showToast(`Magic packet sent to ${dev.name}`);
+
+          if (dev.targetIp && dev.pingRetries > 0 && !isOfflinePreview) {
+            let cameOnline = false;
+            for (let attempt = 1; attempt <= dev.pingRetries; attempt++) {
+              if (ctrl.signal.aborted) break;
+              wolWakeText[id] = `Pinging (${attempt}/${dev.pingRetries})...`;
+              updateStatusIndicators();
+
+              await new Promise((r) => setTimeout(r, 2800));
+              if (ctrl.signal.aborted) break;
+
+              const pRes = await fetch(
+                `/api/wol/ping?ip=${encodeURIComponent(dev.targetIp)}`,
+                { cache: "no-store", signal: ctrl.signal },
+              );
+              const pData = await pRes.json().catch(() => ({}));
+              if (pRes.ok && pData.online) {
+                cameOnline = true;
+                wolStatus[id] = "online";
+                wolLatency[id] = pData.ms !== null ? Number(pData.ms) : 1;
+                delete wolWakeText[id];
+                // showToast(`${dev.name} is Online!`);
+                break;
+              }
+            }
+            if (!cameOnline && !ctrl.signal.aborted) {
+              wolStatus[id] = "offline";
+              wolWakeText[id] = "No ping reply";
+              setTimeout(() => {
+                delete wolWakeText[id];
+                updateStatusIndicators();
+              }, 5000);
+            }
+          } else {
+            wolStatus[id] = dev.targetIp ? "online" : "unknown";
+            delete wolWakeText[id];
+          }
+        } catch (err) {
+          if (err.name !== "AbortError") {
+            wolStatus[id] = "offline";
+            delete wolWakeText[id];
+            // showToast(err.message || "Wake failed");
+          }
+        } finally {
+          wolWakeAborts.delete(id);
+          updateStatusIndicators();
+        }
+      }
+
+      function createWolShortcutCardHtml(dev, sectionUi) {
+        const idSafe = escapeHtml(dev.id);
+        const colorSafe = escapeHtml(
+          sectionUi.colorMode === "custom"
+            ? sectionUi.customColor
+            : dev.color || "#38bdf8",
+        );
+        const st = wolStatus[dev.id] || (dev.targetIp ? "checking" : "unknown");
+        const isWaking = st === "waking";
+        const isOnline = st === "online";
+        const dotClass = isWaking
+          ? "checking"
+          : st === "unknown"
+            ? "online"
+            : st;
+        const subText =
+          wolWakeText[dev.id] ||
+          (isOnline && wolLatency[dev.id]
+            ? `${dev.targetIp} • ${wolLatency[dev.id]}ms`
+            : dev.targetIp || dev.mac);
+
+        return `
+          <div class="shortcut-card ${isOnline ? "on" : ""} ${isWaking ? "busy" : ""}" data-wol-card-id="${idSafe}" style="--sc-color:${colorSafe}" onclick="wakeWolDevice('${idSafe}', event)">
+            <div class="sc-left">
+              ${sectionUi.showIcon ? `<div class="sc-icon">${svgIcon(dev.icon || "pc", 19)}</div>` : ""}
+              <div style="min-width:0">
+                <div class="sc-title">
+                  ${sectionUi.showDot && dev.targetIp ? `<span class="dot ${dotClass}" data-wol-dot-id="${idSafe}"></span>` : ""}
+                  <span class="sc-title-text">${escapeHtml(dev.name)}</span>
+                </div>
+                ${sectionUi.showSub !== false ? `<div class="sc-sub" data-wol-sub-id="${idSafe}">${escapeHtml(subText)}</div>` : ""}
+              </div>
+            </div>
+            <div class="sc-right">
+              ${dev.targetIp ? `<button type="button" class="mini-btn" data-wol-ping-btn="${idSafe}" ${st === "checking" || isWaking ? "disabled" : ""} onclick="pingSingleWol('${idSafe}', event)">Ping</button>` : ""}
+              <span class="sc-pill" data-wol-pill-id="${idSafe}">${isWaking ? "STOP" : "WAKE"}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function createWolGroupCardHtml(dev) {
+        const ui = getUiLayout().group;
+        const idSafe = escapeHtml(dev.id);
+        const st = wolStatus[dev.id] || (dev.targetIp ? "checking" : "unknown");
+        const isWaking = st === "waking";
+        const dotClass = isWaking
+          ? "checking"
+          : st === "unknown"
+            ? "online"
+            : st;
+        const addr = dev.targetIp || dev.mac;
+        const ms = wolLatency[dev.id];
+        const colorSafe = escapeHtml(
+          ui.colorMode === "custom" ? ui.customColor : dev.color || "#38bdf8",
+        );
+        const metaText = wolWakeText[dev.id] || dev.note || dev.mac;
+
+        return `
+          <article class="card" style="--card-accent:${colorSafe}" onclick="wakeWolDevice('${idSafe}', event)">
+            <div class="card-top">
+              ${ui.showIcon ? `<div class="dev-icon">${svgIcon(dev.icon || "pc", 21)}</div>` : ""}
+              <div class="dev-info">
+                <div class="dev-title-row">
+                  ${ui.showDot && dev.targetIp ? `<span class="dot ${dotClass}" data-wol-dot-id="${idSafe}"></span>` : ""}
+                  <h2 class="dev-name">${escapeHtml(dev.name)}</h2>
+                </div>
+                ${ui.showNote ? `<div class="dev-meta" data-wol-meta-id="${idSafe}">${escapeHtml(metaText)}</div>` : ""}
+              </div>
+            </div>
+            <div class="card-bottom">
+              <div class="card-addr-wrap" style="display:flex;align-items:center;gap:6px;min-width:0">
+                ${ui.showAddr ? `<span class="addr-pill" title="Tap to copy" onclick="copyAddress(event, '${escapeHtml(addr)}')">${escapeHtml(addr)}</span>` : ""}
+                ${ui.showPing ? `<span class="ping-badge" data-wol-ping-id="${idSafe}" style="display:${st === "online" && ms ? "inline-block" : "none"}">${ms ? `${ms}ms` : ""}</span>` : ""}
+              </div>
+              <div class="card-links">
+                ${dev.targetIp ? `<button type="button" class="mini-btn" data-wol-ping-btn="${idSafe}" ${st === "checking" || isWaking ? "disabled" : ""} onclick="pingSingleWol('${idSafe}', event)">Ping</button>` : ""}
+                <button type="button" class="mini-btn" data-wol-wake-btn="${idSafe}" style="border-color:${isWaking ? "var(--warn)" : "var(--ok)"};color:${isWaking ? "var(--warn)" : "var(--ok)"}" onclick="wakeWolDevice('${idSafe}', event)">${isWaking ? "Stop" : "Wake"}</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
       function createShortcutHtml(sc) {
         const ui = getUiLayout().shortcut;
         const idSafe = escapeHtml(sc.id);
@@ -4850,8 +5213,12 @@
         const sec = document.getElementById("favSection");
         const strip = document.getElementById("favStrip");
         const visibleFavs = (config.favorites || []).filter((f) => !f.hidden);
+        const favWols = wolDevices.filter((w) => w.showInFavorites);
 
-        if (config.settings.enableFavorites === false || !visibleFavs.length) {
+        if (
+          config.settings.enableFavorites === false ||
+          (!visibleFavs.length && !favWols.length)
+        ) {
           sec.style.display = "none";
           return;
         }
@@ -4860,33 +5227,34 @@
         const uiFav = getUiLayout().fav;
         applySectionGridProps(strip, uiFav, 210);
 
-        strip.innerHTML = visibleFavs
-          .map((fav) => {
-            const fIdSafe = escapeHtml(fav.id);
-            const colorSafe = escapeHtml(
-              uiFav.colorMode === "custom"
-                ? uiFav.customColor
-                : fav.color || "#38bdf8",
-            );
-            const dIds = (fav.deviceIds || []).filter((id) =>
-              config.devices.some((d) => d.id === id),
-            );
-            const sIds = (fav.shortcutIds || []).filter((id) =>
-              config.shortcuts.some((s) => s.id === id),
-            );
-            const gIds = (fav.groupIds || []).filter((id) =>
-              config.groups.some((g) => g.id === id),
-            );
+        strip.innerHTML =
+          visibleFavs
+            .map((fav) => {
+              const fIdSafe = escapeHtml(fav.id);
+              const colorSafe = escapeHtml(
+                uiFav.colorMode === "custom"
+                  ? uiFav.customColor
+                  : fav.color || "#38bdf8",
+              );
+              const dIds = (fav.deviceIds || []).filter((id) =>
+                config.devices.some((d) => d.id === id),
+              );
+              const sIds = (fav.shortcutIds || []).filter((id) =>
+                config.shortcuts.some((s) => s.id === id),
+              );
+              const gIds = (fav.groupIds || []).filter((id) =>
+                config.groups.some((g) => g.id === id),
+              );
 
-            // Case 1: Single Shortcut Favorite
-            if (sIds.length === 1 && !dIds.length && !gIds.length) {
-              const sc = config.shortcuts.find((x) => x.id === sIds[0]);
-              const scIdSafe = escapeHtml(sc.id);
-              const isBusy = !!shortcutBusy[sc.id];
-              const isOn = !!sc.state;
-              const st = shortcutStatus[sc.id] || "checking";
-              const showRight = uiFav.showLock || uiFav.showPill;
-              return `
+              // Case 1: Single Shortcut Favorite
+              if (sIds.length === 1 && !dIds.length && !gIds.length) {
+                const sc = config.shortcuts.find((x) => x.id === sIds[0]);
+                const scIdSafe = escapeHtml(sc.id);
+                const isBusy = !!shortcutBusy[sc.id];
+                const isOn = !!sc.state;
+                const st = shortcutStatus[sc.id] || "checking";
+                const showRight = uiFav.showLock || uiFav.showPill;
+                return `
                 <div class="shortcut-card ${isOn ? "on" : ""} ${isBusy ? "busy" : ""}" data-sc-card-id="${scIdSafe}" style="--sc-color:${colorSafe}" onclick="handleFavoriteClick('${fIdSafe}')">
                   <div class="sc-left">
                     ${uiFav.showIcon ? `<div class="sc-icon">${svgIcon(fav.icon || sc.icon || "switch", 19)}</div>` : ""}
@@ -4911,13 +5279,13 @@
                   }
                 </div>
               `;
-            }
+              }
 
-            // Case 2: Single Device Favorite
-            if (dIds.length === 1 && !sIds.length && !gIds.length) {
-              const dev = config.devices.find((x) => x.id === dIds[0]);
-              const st = deviceStatus[dev.id] || "checking";
-              return `
+              // Case 2: Single Device Favorite
+              if (dIds.length === 1 && !sIds.length && !gIds.length) {
+                const dev = config.devices.find((x) => x.id === dIds[0]);
+                const st = deviceStatus[dev.id] || "checking";
+                return `
                 <div class="shortcut-card" style="--sc-color:${colorSafe}" onclick="handleFavoriteClick('${fIdSafe}')">
                   <div class="sc-left">
                     ${uiFav.showIcon ? `<div class="sc-icon">${svgIcon(fav.icon || dev.icon || "chip", 19)}</div>` : ""}
@@ -4931,28 +5299,28 @@
                   </div>
                 </div>
               `;
-            }
+              }
 
-            // Case 3: Group or Multi-Item Favorite Bundle
-            const totalItems = dIds.length + sIds.length + gIds.length;
-            const anyOnline =
-              dIds.some((id) => deviceStatus[id] === "online") ||
-              sIds.some((id) => shortcutStatus[id] === "online");
-            const anyChecking =
-              dIds.some(
-                (id) => !deviceStatus[id] || deviceStatus[id] === "checking",
-              ) ||
-              sIds.some(
-                (id) =>
-                  !shortcutStatus[id] || shortcutStatus[id] === "checking",
-              );
-            const bundleSt = anyOnline
-              ? "online"
-              : anyChecking
-                ? "checking"
-                : "offline";
+              // Case 3: Group or Multi-Item Favorite Bundle
+              const totalItems = dIds.length + sIds.length + gIds.length;
+              const anyOnline =
+                dIds.some((id) => deviceStatus[id] === "online") ||
+                sIds.some((id) => shortcutStatus[id] === "online");
+              const anyChecking =
+                dIds.some(
+                  (id) => !deviceStatus[id] || deviceStatus[id] === "checking",
+                ) ||
+                sIds.some(
+                  (id) =>
+                    !shortcutStatus[id] || shortcutStatus[id] === "checking",
+                );
+              const bundleSt = anyOnline
+                ? "online"
+                : anyChecking
+                  ? "checking"
+                  : "offline";
 
-            return `
+              return `
               <div class="shortcut-card" style="--sc-color:${colorSafe}" onclick="handleFavoriteClick('${fIdSafe}')">
                 <div class="sc-left">
                   ${uiFav.showIcon ? `<div class="sc-icon">${svgIcon(fav.icon || "chip", 19)}</div>` : ""}
@@ -4967,8 +5335,9 @@
                 ${uiFav.showPill ? `<span class="sc-pill">OPEN</span>` : ""}
               </div>
             `;
-          })
-          .join("");
+            })
+            .join("") +
+          favWols.map((w) => createWolShortcutCardHtml(w, uiFav)).join("");
       }
 
       function handleFavoriteClick(favId) {
@@ -5177,16 +5546,12 @@
         const grid = document.getElementById("shortcutGrid");
         const query = searchInput.value.trim().toLowerCase();
 
-        if (
-          config.settings.enableShortcuts === false ||
-          !Array.isArray(config.shortcuts) ||
-          !config.shortcuts.length
-        ) {
+        if (config.settings.enableShortcuts === false) {
           sec.style.display = "none";
           return;
         }
 
-        const filtered = config.shortcuts.filter((s) => {
+        const filtered = (config.shortcuts || []).filter((s) => {
           if (s.hidden) return false;
           if (!query) return true;
           return (
@@ -5195,7 +5560,17 @@
           );
         });
 
-        if (!filtered.length) {
+        const filteredWols = wolDevices.filter((w) => {
+          if (!w.showInShortcuts) return false;
+          if (!query) return true;
+          return (
+            w.name.toLowerCase().includes(query) ||
+            w.mac.toLowerCase().includes(query) ||
+            (w.targetIp && w.targetIp.toLowerCase().includes(query))
+          );
+        });
+
+        if (!filtered.length && !filteredWols.length) {
           sec.style.display = "none";
           return;
         }
@@ -5203,7 +5578,9 @@
         sec.style.display = "block";
         const uiSc = getUiLayout().shortcut;
         applySectionGridProps(grid, uiSc, 210);
-        grid.innerHTML = filtered.map(createShortcutHtml).join("");
+        grid.innerHTML =
+          filtered.map(createShortcutHtml).join("") +
+          filteredWols.map((w) => createWolShortcutCardHtml(w, uiSc)).join("");
       }
 
       function renderDevices() {
@@ -5262,13 +5639,27 @@
                   );
                 });
 
-          const totalCount = groupDevs.length + groupShortcuts.length;
+          const groupWols = wolDevices.filter((w) => {
+            if (!Array.isArray(w.groups) || !w.groups.includes(g.id))
+              return false;
+            if (!query) return true;
+            return (
+              w.name.toLowerCase().includes(query) ||
+              w.mac.toLowerCase().includes(query) ||
+              (w.targetIp && w.targetIp.toLowerCase().includes(query)) ||
+              (w.note && w.note.toLowerCase().includes(query)) ||
+              (g.name && g.name.toLowerCase().includes(query))
+            );
+          });
+
+          const totalCount =
+            groupDevs.length + groupShortcuts.length + groupWols.length;
           if (!totalCount) return;
 
           const scGridAttrs = sectionGridAttrsHtml(
             uiSc,
             210,
-            `margin-bottom:${groupDevs.length ? "12px" : "0"}`,
+            `margin-bottom:${groupDevs.length || groupWols.length ? "12px" : "0"}`,
           );
           const isCollapsed = uiGrp.collapsible && collapsedGroups.has(g.id);
 
@@ -5282,7 +5673,7 @@
               </div>
               <div class="group-body">
                 ${groupShortcuts.length ? `<div class="shortcut-grid" ${scGridAttrs}>${groupShortcuts.map(createShortcutHtml).join("")}</div>` : ""}
-                ${groupDevs.length ? `<div class="${gridClass}" ${devGridAttrs}>${groupDevs.map(createCardHtml).join("")}</div>` : ""}
+                ${groupDevs.length || groupWols.length ? `<div class="${gridClass}" ${devGridAttrs}>${groupDevs.map(createCardHtml).join("")}${groupWols.map(createWolGroupCardHtml).join("")}</div>` : ""}
               </div>
             </section>
           `;
@@ -5380,6 +5771,18 @@
                 JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY)),
               );
               updateMapViewBadge();
+            } catch (_) {}
+
+            try {
+              const cachedWol = localStorage.getItem(WOL_STORAGE_KEY);
+              if (cachedWol) {
+                wolDevices = sanitizeWolDevices(JSON.parse(cachedWol));
+                wolDevices.forEach((d) => {
+                  if (!wolStatus[d.id]) {
+                    wolStatus[d.id] = d.targetIp ? "checking" : "unknown";
+                  }
+                });
+              }
             } catch (_) {}
 
             if (hasValidCachedSession(config)) {
@@ -5490,6 +5893,7 @@
         isAuthenticated = true;
         startHomeBackgroundTimers();
         loadSavedBuildings();
+        await loadWolDevices();
         if (config.settings.autoPing) pingAllDevices();
       }
 
@@ -5600,6 +6004,8 @@
         clearInterval(telemetryTimer);
         clearInterval(authStatusTimer);
         clearInterval(forgetBootTimer);
+        wolWakeAborts.forEach((ctrl) => ctrl.abort());
+        wolWakeAborts.clear();
       });
 
       loadConfig();

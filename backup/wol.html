@@ -1215,7 +1215,7 @@
           </div>
 
           <div class="field field-mob-full">
-            <label>Target IP (Ping)</label>
+            <label>Target IP</label>
             <input
               type="text"
               id="wolTargetIp"
@@ -1304,6 +1304,27 @@
             <div class="toggle-desc">Ask before sending magic packet</div>
           </div>
           <input type="checkbox" class="switch" id="wolConfirmWake" />
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Add to Favorites</div>
+            <div class="toggle-desc">Show in Favorites section on Home UI</div>
+          </div>
+          <input type="checkbox" class="switch" id="wolShowFav" />
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Add to Shortcut Buttons</div>
+            <div class="toggle-desc">Show in Shortcut Buttons on Home UI</div>
+          </div>
+          <input type="checkbox" class="switch" id="wolShowShortcut" />
+        </div>
+
+        <div class="field" style="margin-top: 10px">
+          <label>Assign to Home UI Groups</label>
+          <div class="color-row" id="wolGroupPicker"></div>
         </div>
 
         <div class="field" style="margin-top: 10px">
@@ -1493,6 +1514,8 @@
       let editingWolId = null;
       let selectedIcon = "pc";
       let selectedColor = "#38bdf8";
+      let hubGroups = [];
+      let selectedWolGroups = new Set();
 
       /* ============================================================================
          3. CORE UTILITIES & VALIDATION HELPERS
@@ -1714,6 +1737,11 @@
                 note: String(d.note || "").trim(),
                 icon: ICONS[d.icon] ? d.icon : "pc",
                 color: d.color || "#38bdf8",
+                showInFavorites: !!d.showInFavorites,
+                showInShortcuts: !!d.showInShortcuts,
+                groups: Array.isArray(d.groups)
+                  ? d.groups.map((g) => String(g).trim()).filter(Boolean)
+                  : [],
               };
             })
             .filter((d) => isValidMac(d.mac)),
@@ -1799,6 +1827,7 @@
           }
         }
 
+        await loadHubGroups();
         await fetchHubNetworkInfo();
         renderWolList();
 
@@ -1967,6 +1996,62 @@
         }
       }
 
+      async function loadHubGroups() {
+        try {
+          const cached = localStorage.getItem(HUB_CONFIG_KEY);
+          if (cached) {
+            const cfg = JSON.parse(cached);
+            if (Array.isArray(cfg?.groups))
+              hubGroups = cfg.groups.filter((g) => !g.hidden);
+          }
+        } catch (_) {}
+
+        if (!isOfflinePreview) {
+          try {
+            const res = await fetch("/api/config", { cache: "no-store" });
+            if (res.ok) {
+              const cfg = await res.json();
+              if (Array.isArray(cfg?.groups)) {
+                hubGroups = cfg.groups.filter((g) => !g.hidden);
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      function toggleWolGroup(groupId) {
+        if (selectedWolGroups.has(groupId)) selectedWolGroups.delete(groupId);
+        else selectedWolGroups.add(groupId);
+        renderWolGroupPicker();
+      }
+
+      function renderWolGroupPicker() {
+        const box = document.getElementById("wolGroupPicker");
+        if (!box) return;
+        if (!hubGroups.length) {
+          box.innerHTML = `<span class="field-hint">No groups found (create groups in NVS Settings).</span>`;
+          return;
+        }
+        box.innerHTML = hubGroups
+          .map((g) => {
+            const active = selectedWolGroups.has(g.id);
+            const c = escapeHtml(g.color || "#38bdf8");
+            return `
+              <button
+                type="button"
+                class="btn btn-sm"
+                style="${active ? `border-color:${c};background:${c}22;color:var(--text)` : "opacity:0.68"}"
+                onclick="toggleWolGroup('${escapeHtml(g.id)}')"
+              >
+                <span style="width:8px;height:8px;border-radius:50%;background:${c};display:inline-block"></span>
+                <span>${escapeHtml(g.name)}</span>
+                ${active ? "<span>✓</span>" : ""}
+              </button>
+            `;
+          })
+          .join("");
+      }
+
       function openWolModal(id = null) {
         editingWolId = id;
         const dev = id ? wolData.devices.find((d) => d.id === id) : null;
@@ -1992,6 +2077,13 @@
         document.getElementById("wolPingRetries").value = dev?.pingRetries ?? 5;
         document.getElementById("wolConfirmWake").checked = !!dev?.confirmWake;
         document.getElementById("wolNote").value = dev?.note || "";
+        document.getElementById("wolShowFav").checked = !!dev?.showInFavorites;
+        document.getElementById("wolShowShortcut").checked =
+          !!dev?.showInShortcuts;
+        selectedWolGroups = new Set(
+          Array.isArray(dev?.groups) ? dev.groups : [],
+        );
+        renderWolGroupPicker();
 
         selectedIcon = dev?.icon || "pc";
         selectedColor = dev?.color || "#38bdf8";
@@ -2088,6 +2180,9 @@
           note,
           icon: selectedIcon,
           color: selectedColor,
+          showInFavorites: document.getElementById("wolShowFav").checked,
+          showInShortcuts: document.getElementById("wolShowShortcut").checked,
+          groups: Array.from(selectedWolGroups),
         };
 
         if (editingWolId) {
@@ -2298,7 +2393,7 @@
           rt.pct = 0;
           rt.busy = false;
           renderWolList();
-          showToast(`Stopped ${dev.name}`);
+          // showToast(`Stopped ${dev.name}`);
           return;
         }
 
@@ -2340,7 +2435,7 @@
             `Wake ${dev.name} (${resp.packetsSent || dev.repeat}× :${dev.port})`,
             "ok",
           );
-          showToast(`Packet sent to ${dev.name}`);
+          // showToast(`Packet sent to ${dev.name}`);
 
           if (dev.targetIp && dev.pingRetries > 0) {
             let cameOnline = false;
@@ -2364,7 +2459,7 @@
                 rt.pct = 100;
                 rt.text = `Online (${pingRes.ms ?? 1}ms)`;
                 addLog(`${dev.name} online (${pingRes.ms ?? 1}ms)`, "ok");
-                showToast(`${dev.name} is Online!`);
+                // showToast(`${dev.name} is Online!`);
                 break;
               }
             }
@@ -2386,7 +2481,7 @@
             rt.pct = 0;
             rt.text = err.message || "Send failed";
             addLog(`${dev.name} failed: ${rt.text}`, "err");
-            showToast(rt.text);
+            // showToast(rt.text);
           }
         } finally {
           wakeAbortMap.delete(id);
