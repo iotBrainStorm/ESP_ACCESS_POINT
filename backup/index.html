@@ -1410,6 +1410,12 @@
         color: var(--accent);
       }
 
+      .mini-btn:disabled {
+        opacity: 0.55;
+        cursor: wait;
+        pointer-events: none;
+      }
+
       /* Compact List View Overrides */
       .list-view .card {
         flex-direction: row;
@@ -3100,6 +3106,7 @@
 
       let deviceStatus = {};
       let deviceLatency = {};
+      const offlinePingBusy = new Set();
       let shortcutStatus = {};
       let shortcutBusy = {};
       let shortcutErrorReason = {};
@@ -4979,6 +4986,7 @@
           const map = data && data.devices ? data.devices : {};
 
           config.devices.forEach((dev) => {
+            if (offlinePingBusy.has(dev.id)) return;
             const info = map[dev.id];
             if (info && info.s) {
               deviceStatus[dev.id] = info.s;
@@ -4986,7 +4994,7 @@
             }
           });
           wolDevices.forEach((dev) => {
-            if (!dev.targetIp) return;
+            if (!dev.targetIp || offlinePingBusy.has(dev.id)) return;
             const info = map[dev.id];
             if (!info || !info.s) return;
 
@@ -5969,6 +5977,49 @@
         syncModalScrollLock();
       }
 
+      async function pingOfflineDevice(id, event = null) {
+        if (event) event.stopPropagation();
+        const dev = (config.devices || []).find((d) => d.id === id);
+        if (!dev || offlinePingBusy.has(id)) return;
+
+        triggerHaptic();
+        offlinePingBusy.add(id);
+        await pingSingleDevice(dev);
+        offlinePingBusy.delete(id);
+
+        if (deviceStatus[id] === "online") {
+          const ms = deviceLatency[id];
+          showToast(`${dev.name} is online${ms ? ` (${ms}ms)` : ""}`);
+          if (!isOfflinePreview) {
+            fetch("/api/devices/status?force=1", { cache: "no-store" }).catch(
+              () => {},
+            );
+          }
+        } else {
+          showToast(`${dev.name} is still offline`);
+        }
+        updateStatusIndicators();
+      }
+
+      async function pingOfflineWol(id, event = null) {
+        if (event) event.stopPropagation();
+        const dev = (wolDevices || []).find((d) => d.id === id);
+        if (!dev || !dev.targetIp || offlinePingBusy.has(id)) return;
+
+        triggerHaptic();
+        offlinePingBusy.add(id);
+        await pingSingleWol(id);
+        offlinePingBusy.delete(id);
+
+        if (wolStatus[id] === "online") {
+          const ms = wolLatency[id];
+          showToast(`${dev.name} is online${ms ? ` (${ms}ms)` : ""}`);
+        } else {
+          showToast(`${dev.name} is still offline`);
+        }
+        updateStatusIndicators();
+      }
+
       function renderOfflineDevicesModal() {
         const countEl = document.getElementById("offlineModalCount");
         const subEl = document.getElementById("offlineModalSub");
@@ -5976,10 +6027,12 @@
         if (!bodyEl || !config) return;
 
         const offlineDevs = (config.devices || []).filter(
-          (d) => deviceStatus[d.id] === "offline",
+          (d) => deviceStatus[d.id] === "offline" || offlinePingBusy.has(d.id),
         );
         const offlineWols = (wolDevices || []).filter(
-          (w) => w.targetIp && wolStatus[w.id] === "offline",
+          (w) =>
+            w.targetIp &&
+            (wolStatus[w.id] === "offline" || offlinePingBusy.has(w.id)),
         );
         const totalOffline = offlineDevs.length + offlineWols.length;
 
@@ -6029,6 +6082,7 @@
             const portTxt =
               dev.port && Number(dev.port) !== 80 ? `:${dev.port}` : "";
             const colorSafe = escapeHtml(dev.color || "var(--err)");
+            const isPinging = offlinePingBusy.has(dev.id);
 
             return `
               <div class="offline-item" style="--off-accent:${colorSafe}">
@@ -6039,7 +6093,7 @@
                   <div class="offline-item-info">
                     <div class="offline-name-row">
                       <div class="offline-name-left">
-                        <span class="dot offline"></span>
+                        <span class="dot ${isPinging ? "checking" : "offline"}"></span>
                         <span class="dev-name">${escapeHtml(dev.name)}</span>
                       </div>
                       <span class="offline-group-pill">${escapeHtml(grpName)}</span>
@@ -6067,8 +6121,8 @@
                     }
                   </div>
                   <div class="offline-item-actions">
-                    <button type="button" class="mini-btn" onclick="openDeviceById('${idSafe}', null, event)">
-                      Open
+                    <button type="button" class="mini-btn" ${isPinging ? "disabled" : ""} onclick="pingOfflineDevice('${idSafe}', event)">
+                      ${isPinging ? "Pinging..." : "Ping"}
                     </button>
                   </div>
                 </div>
@@ -6082,6 +6136,7 @@
             const idSafe = escapeHtml(dev.id);
             const grpName = getGroupName(dev);
             const colorSafe = escapeHtml(dev.color || "var(--err)");
+            const isPinging = offlinePingBusy.has(dev.id);
 
             return `
               <div class="offline-item" style="--off-accent:${colorSafe}">
@@ -6092,7 +6147,7 @@
                   <div class="offline-item-info">
                     <div class="offline-name-row">
                       <div class="offline-name-left">
-                        <span class="dot offline"></span>
+                        <span class="dot ${isPinging ? "checking" : "offline"}"></span>
                         <span class="dev-name">${escapeHtml(dev.name)}</span>
                       </div>
                       <span class="offline-group-pill">WOL &bull; ${escapeHtml(grpName)}</span>
@@ -6112,7 +6167,9 @@
                     </span>
                   </div>
                   <div class="offline-item-actions">
-                    <button type="button" class="mini-btn" onclick="pingSingleWol('${idSafe}', event)">Ping</button>
+                    <button type="button" class="mini-btn" ${isPinging ? "disabled" : ""} onclick="pingOfflineWol('${idSafe}', event)">
+                      ${isPinging ? "Pinging..." : "Ping"}
+                    </button>
                     <button type="button" class="mini-btn" style="border-color:var(--ok);color:var(--ok)" onclick="wakeWolDevice('${idSafe}', event)">Wake</button>
                   </div>
                 </div>
