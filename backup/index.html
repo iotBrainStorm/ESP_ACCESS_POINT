@@ -2796,7 +2796,7 @@
         t._timer = setTimeout(() => {
           t.classList.remove("show");
           bg.classList.remove("show");
-        }, 2200);
+        }, 1000);
       }
 
       function syncModalScrollLock() {
@@ -4057,9 +4057,9 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
         applySettingsUI();
         renderAll();
-        showToast(
-          useMdns ? "Switched to Hostname" : "Switched to IPv4 Addresses",
-        );
+        // showToast(
+        //   useMdns ? "Switched to Hostname" : "Switched to IPv4 Addresses",
+        // );
       }
 
       function setViewMode(mode) {
@@ -4278,7 +4278,7 @@
           });
 
           localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-          showToast(`${sc.name} is now: ${newState ? "ON" : "OFF"}`);
+          // showToast(`${sc.name} is now: ${newState ? "ON" : "OFF"}`);
         } catch (err) {
           const reason = err.message || "Auth / Network error";
           if (isAuthErrorResponse(lastStatus, lastData, reason)) {
@@ -4637,6 +4637,25 @@
               deviceLatency[dev.id] = info.ms > 0 ? info.ms : null;
             }
           });
+          wolDevices.forEach((dev) => {
+            if (!dev.targetIp) return;
+            const info = map[dev.id];
+            if (!info || !info.s) return;
+
+            // While waking, let "online" complete immediately, ignore intermediate "offline"
+            if (wolWakeAborts.has(dev.id)) {
+              if (info.s === "online") {
+                wolStatus[dev.id] = "online";
+                wolLatency[dev.id] = info.ms > 0 ? info.ms : 1;
+                delete wolWakeText[dev.id];
+                wolWakeAborts.get(dev.id).abort();
+                wolWakeAborts.delete(dev.id);
+              }
+              return;
+            }
+            wolStatus[dev.id] = info.s;
+            wolLatency[dev.id] = info.ms > 0 ? info.ms : null;
+          });
           updateStatusIndicators();
         } catch (_) {}
       }
@@ -4662,7 +4681,6 @@
             await Promise.all([
               syncDeviceStatuses(true),
               syncAllShortcuts(false),
-              pingAllWolDevices(),
             ]);
             await new Promise((r) => setTimeout(r, 1200));
             await syncDeviceStatuses(false);
@@ -4673,13 +4691,16 @@
       }
 
       function updateStatusIndicators() {
-        const total = config.devices.length;
-        const online = config.devices.filter(
-          (d) => deviceStatus[d.id] === "online",
-        ).length;
-        const checking = config.devices.some(
-          (d) => deviceStatus[d.id] === "checking",
-        );
+        const trackedWols = wolDevices.filter((d) => d.targetIp);
+        const total = config.devices.length + trackedWols.length;
+        const online =
+          config.devices.filter((d) => deviceStatus[d.id] === "online").length +
+          trackedWols.filter((d) => wolStatus[d.id] === "online").length;
+        const checking =
+          config.devices.some((d) => deviceStatus[d.id] === "checking") ||
+          trackedWols.some(
+            (d) => !wolStatus[d.id] || wolStatus[d.id] === "checking",
+          );
 
         document.getElementById("onlineCounter").textContent =
           `${online} / ${total}`;
@@ -4793,6 +4814,7 @@
             .querySelectorAll(`[data-wol-dot-id="${dev.id}"]`)
             .forEach((dot) => {
               dot.className = `dot ${dotClass}`;
+              dot.title = `Status: ${st}`;
             });
           document
             .querySelectorAll(`[data-wol-sub-id="${dev.id}"]`)
@@ -4945,13 +4967,14 @@
         const dev = wolDevices.find((d) => d.id === id);
         if (!dev) return;
 
+        // Fixed missing return when cancelling wake
         if (wolWakeAborts.has(id)) {
           wolWakeAborts.get(id).abort();
           wolWakeAborts.delete(id);
           wolStatus[id] = dev.targetIp ? "offline" : "unknown";
           delete wolWakeText[id];
           updateStatusIndicators();
-          // return showToast(`Stopped ${dev.name}`);
+          return;
         }
 
         if (dev.confirmWake && !confirm(`Wake "${dev.name}"?`)) return;
@@ -4960,7 +4983,7 @@
         const ctrl = new AbortController();
         wolWakeAborts.set(id, ctrl);
         wolStatus[id] = "waking";
-        wolWakeText[id] = "Sending packet...";
+        wolWakeText[id] = "Sending magic packet...";
         updateStatusIndicators();
 
         try {
@@ -4986,49 +5009,71 @@
             }
           }
 
-          // showToast(`Magic packet sent to ${dev.name}`);
-
           if (dev.targetIp && dev.pingRetries > 0 && !isOfflinePreview) {
             let cameOnline = false;
-            for (let attempt = 1; attempt <= dev.pingRetries; attempt++) {
-              if (ctrl.signal.aborted) break;
-              wolWakeText[id] = `Pinging (${attempt}/${dev.pingRetries})...`;
-              updateStatusIndicators();
+            const totalAttempts = Math.max(dev.pingRetries, 6);
 
-              await new Promise((r) => setTimeout(r, 2800));
-              if (ctrl.signal.aborted) break;
+            // Warm-up delay for PC Ethernet link-up & ARP after wake from sleep
+            wolWakeText[id] = "Waking PC...";
+            updateStatusIndicators();
+            await new Promise((r) => setTimeout(r, 2500));
 
-              const pRes = await fetch(
-                `/api/wol/ping?ip=${encodeURIComponent(dev.targetIp)}`,
-                { cache: "no-store", signal: ctrl.signal },
-              );
-              const pData = await pRes.json().catch(() => ({}));
-              if (pRes.ok && pData.online) {
-                cameOnline = true;
-                wolStatus[id] = "online";
-                wolLatency[id] = pData.ms !== null ? Number(pData.ms) : 1;
-                delete wolWakeText[id];
-                // showToast(`${dev.name} is Online!`);
+            for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+              if (ctrl.signal.aborted || wolStatus[id] === "online") {
+                if (wolStatus[id] === "online") cameOnline = true;
                 break;
               }
+
+              wolWakeText[id] = `Pinging IP (${attempt}/${totalAttempts})...`;
+              updateStatusIndicators();
+
+              try {
+                const pRes = await fetch(
+                  `/api/wol/ping?ip=${encodeURIComponent(dev.targetIp)}`,
+                  { cache: "no-store", signal: ctrl.signal },
+                );
+                const pData = await pRes.json().catch(() => ({}));
+                if (pRes.ok && pData.online) {
+                  cameOnline = true;
+                  wolStatus[id] = "online";
+                  wolLatency[id] = pData.ms !== null ? Number(pData.ms) : 1;
+                  delete wolWakeText[id];
+                  break;
+                }
+              } catch (pingErr) {
+                if (pingErr.name === "AbortError") break;
+                // Ignore transient single-attempt network errors and keep retrying
+              }
+
+              if (attempt < totalAttempts && !ctrl.signal.aborted) {
+                await new Promise((r) => setTimeout(r, 2800));
+              }
             }
+
+            // Final check against ESP32 background ICMP status before marking offline
             if (!cameOnline && !ctrl.signal.aborted) {
-              wolStatus[id] = "offline";
-              wolWakeText[id] = "No ping reply";
-              setTimeout(() => {
+              wolWakeAborts.delete(id);
+              await syncDeviceStatuses(false);
+              if (wolStatus[id] === "online") {
                 delete wolWakeText[id];
-                updateStatusIndicators();
-              }, 5000);
+              } else {
+                wolStatus[id] = "offline";
+                wolWakeText[id] = "No IP ping reply";
+                setTimeout(() => {
+                  delete wolWakeText[id];
+                  updateStatusIndicators();
+                }, 4000);
+              }
             }
           } else {
-            wolStatus[id] = dev.targetIp ? "online" : "unknown";
+            wolStatus[id] = dev.targetIp ? "checking" : "unknown";
             delete wolWakeText[id];
           }
         } catch (err) {
           if (err.name !== "AbortError") {
             wolStatus[id] = "offline";
             delete wolWakeText[id];
-            // showToast(err.message || "Wake failed");
+            showToast(err.message || "Wake failed");
           }
         } finally {
           wolWakeAborts.delete(id);
@@ -5894,6 +5939,7 @@
         startHomeBackgroundTimers();
         loadSavedBuildings();
         await loadWolDevices();
+        if (!isOfflinePreview) await syncDeviceStatuses(false); // <-- Instant dot status from ESP32 RAM
         if (config.settings.autoPing) pingAllDevices();
       }
 

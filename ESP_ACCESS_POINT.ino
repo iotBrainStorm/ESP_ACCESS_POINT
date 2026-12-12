@@ -716,6 +716,7 @@ struct TrackedDevice {
   bool online;
   bool checked;
   uint8_t failCount;
+  bool isWol;
 };
 TrackedDevice *trackedDevices = nullptr;
 uint8_t activeMaxDevices = DEFAULT_MAX_TRACKED_DEVICES;      // Allocated at boot (constant until reboot)
@@ -1314,6 +1315,7 @@ void reloadDevicesFromConfig() {
             slot.online = false;
             slot.checked = false;
             slot.failCount = 0;
+            slot.isWol = false;
 
             char host[48], altHost[48];
             uint16_t port = 80;
@@ -1332,6 +1334,55 @@ void reloadDevicesFromConfig() {
         f.close();
       }
     }
+    if (hubFS->exists(WOL_PATH)) {
+      File wf = hubFS->open(WOL_PATH, "r");
+      if (wf) {
+        JsonDocument wdoc(&psramAllocator);
+        if (!deserializeJson(wdoc, wf)) {
+          JsonArrayConst wArr = wdoc.is<JsonArrayConst>()
+                                  ? wdoc.as<JsonArrayConst>()
+                                  : wdoc["devices"].as<JsonArrayConst>();
+          if (!wArr.isNull()) {
+            uint16_t wIdx = 0;
+            for (JsonVariantConst v : wArr) {
+              if (nextCount >= limit) break;
+              if (!v.is<JsonObjectConst>()) continue;
+              JsonObjectConst wObj = v.as<JsonObjectConst>();
+
+              String ipStr = String(wObj["targetIp"] | "");
+              ipStr.trim();
+              IPAddress parsedIp;
+              if (ipStr.isEmpty() || !parsedIp.fromString(ipStr)) {
+                wIdx++;
+                continue;  // Only track WOL devices that have a valid Target IP
+              }
+
+              TrackedDevice &slot = nextList[nextCount];
+              const char *idStr = wObj["id"] | "";
+              if (idStr[0] != '\0') {
+                strncpy(slot.id, idStr, sizeof(slot.id) - 1);
+                slot.id[sizeof(slot.id) - 1] = '\0';
+              } else {
+                snprintf(slot.id, sizeof(slot.id), "wol_%u", (unsigned)wIdx);
+              }
+              strncpy(slot.host, ipStr.c_str(), sizeof(slot.host) - 1);
+              slot.host[sizeof(slot.host) - 1] = '\0';
+              slot.altHost[0] = '\0';
+              slot.port = 0;
+              slot.cachedIp = parsedIp;
+              slot.latencyMs = 0;
+              slot.online = false;
+              slot.checked = false;
+              slot.failCount = 0;
+              slot.isWol = true;
+              nextCount++;
+              wIdx++;
+            }
+          }
+        }
+        wf.close();
+      }
+    }
     xSemaphoreGive(fsMutex);
   } else {
     freeTrackedDevices(nextList, limit);
@@ -1344,7 +1395,7 @@ void reloadDevicesFromConfig() {
     for (uint16_t i = 0; i < nextCount; i++) {
       if (nextList[i].host[0] == '\0') continue;
       for (uint16_t p = 0; p < trackedDeviceCount; p++) {
-        if (trackedDevices[p].port == nextList[i].port && strcmp(trackedDevices[p].host, nextList[i].host) == 0) {
+        if (trackedDevices[p].isWol == nextList[i].isWol && trackedDevices[p].port == nextList[i].port && strcmp(trackedDevices[p].host, nextList[i].host) == 0) {
           nextList[i].cachedIp = trackedDevices[p].cachedIp;
           nextList[i].latencyMs = trackedDevices[p].latencyMs;
           nextList[i].online = trackedDevices[p].online;
@@ -1434,6 +1485,111 @@ bool probeSingleHost(const char *host, uint16_t port, IPAddress &cachedIp,
   return ok;
 }
 
+// Thread-safe ICMP ping helper for WOL devices inside deviceHealthTask
+struct BgPingCtx {
+  SemaphoreHandle_t doneSem = nullptr;
+  volatile bool online = false;
+  volatile uint32_t ms = 0;
+};
+static BgPingCtx bgPingCtx;
+
+static void onBgPingSuccess(esp_ping_handle_t hdl, void *args) {
+  BgPingCtx *ctx = static_cast<BgPingCtx *>(args);
+  if (!ctx) return;
+  uint32_t elapsed = 0;
+  esp_ping_get_profile(hdl, ESP_PING_PROF_TIMEGAP, &elapsed, sizeof(elapsed));
+  ctx->ms = (elapsed == 0) ? 1 : elapsed;
+  ctx->online = true;
+  esp_ping_stop(hdl);  // Stop immediately on first reply (~2-5ms for awake PCs)
+}
+
+static void onBgPingEnd(esp_ping_handle_t hdl, void *args) {
+  (void)hdl;
+  BgPingCtx *ctx = static_cast<BgPingCtx *>(args);
+  if (ctx && ctx->doneSem) xSemaphoreGive(ctx->doneSem);
+}
+
+bool probeIcmpHost(const char *ipStr, uint16_t &outLatencyMs) {
+  outLatencyMs = 0;
+  if (!ipStr || ipStr[0] == '\0' || WiFi.status() != WL_CONNECTED) return false;
+
+  IPAddress parsed;
+  if (!parsed.fromString(ipStr)) return false;
+  if (parsed == WiFi.localIP()) {
+    outLatencyMs = 1;
+    return true;
+  }
+
+  if (!bgPingCtx.doneSem) {
+    bgPingCtx.doneSem = xSemaphoreCreateBinary();
+    if (!bgPingCtx.doneSem) return false;
+  }
+  xSemaphoreTake(bgPingCtx.doneSem, 0);  // Clear any stale signal
+  bgPingCtx.online = false;
+  bgPingCtx.ms = 0;
+
+  ip_addr_t targetAddr;
+  memset(&targetAddr, 0, sizeof(targetAddr));
+  IP_ADDR4(&targetAddr, parsed[0], parsed[1], parsed[2], parsed[3]);
+
+  esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+  cfg.target_addr = targetAddr;
+  cfg.count = 2;
+  cfg.interval_ms = 200;
+  cfg.timeout_ms = 700;
+  cfg.task_stack_size = 3072;
+
+  esp_ping_callbacks_t cbs = {};
+  cbs.cb_args = &bgPingCtx;
+  cbs.on_ping_success = onBgPingSuccess;
+  cbs.on_ping_end = onBgPingEnd;
+
+  esp_ping_handle_t hdl = nullptr;
+  bool ok = false;
+  if (esp_ping_new_session(&cfg, &cbs, &hdl) == ESP_OK) {
+    if (esp_ping_start(hdl) == ESP_OK) {
+      xSemaphoreTake(bgPingCtx.doneSem, pdMS_TO_TICKS(2500));
+      esp_ping_stop(hdl);
+      ok = bgPingCtx.online;
+      if (ok) {
+        uint32_t m = bgPingCtx.ms;
+        outLatencyMs = (m > 65535UL) ? 65535U : (uint16_t)m;
+      }
+    }
+    esp_ping_delete_session(hdl);
+  }
+  return ok;
+}
+
+// Immediately syncs on-demand /api/wol/ping results into trackedDevices & OLED
+void updateTrackedWolStatus(const char *ipStr, bool online, uint16_t latencyMs) {
+  if (!deviceMutex || !trackedDevices || !ipStr || ipStr[0] == '\0') return;
+  if (xSemaphoreTake(deviceMutex, pdMS_TO_TICKS(150)) == pdTRUE) {
+    bool changed = false;
+    uint8_t onCnt = 0, offCnt = 0;
+    for (uint16_t i = 0; i < trackedDeviceCount; i++) {
+      TrackedDevice &t = trackedDevices[i];
+      if (t.isWol && strcmp(t.host, ipStr) == 0) {
+        if (!t.checked || t.online != online || t.latencyMs != (online ? latencyMs : 0)) {
+          changed = true;
+        }
+        t.checked = true;
+        t.online = online;
+        t.latencyMs = online ? latencyMs : 0;
+        t.failCount = online ? 0 : (t.failCount < 255 ? t.failCount + 1 : 255);
+      }
+      if (t.online) onCnt++;
+      else if (t.checked) offCnt++;
+    }
+    if (changed || onCnt != devicesOnlineCount || offCnt != devicesOfflineCount) {
+      devicesOnlineCount = onCnt;
+      devicesOfflineCount = offCnt;
+      oledForceRedraw = true;
+    }
+    xSemaphoreGive(deviceMutex);
+  }
+}
+
 // Dedicated non-blocking background FreeRTOS task for real-time device monitoring
 void deviceHealthTask(void *param) {
   (void)param;
@@ -1465,6 +1621,7 @@ void deviceHealthTask(void *param) {
     char host[48] = "";
     char altHost[48] = "";
     uint16_t port = 80;
+    bool isWol = false;
     IPAddress cachedIp(0, 0, 0, 0);
     bool wasOnline = false;
     uint8_t prevFailCount = 0;
@@ -1479,10 +1636,11 @@ void deviceHealthTask(void *param) {
         cachedIp = d.cachedIp;
         wasOnline = d.online;
         prevFailCount = d.failCount;
+        isWol = d.isWol;
 
         // Avoid probing the exact same host:port twice in one sweep
         for (uint16_t prev = 0; prev < idx; prev++) {
-          if (trackedDevices[prev].port == port && strcmp(trackedDevices[prev].host, host) == 0) {
+          if (trackedDevices[prev].isWol == isWol && trackedDevices[prev].port == port && strcmp(trackedDevices[prev].host, host) == 0) {
             skipDuplicate = true;
             break;
           }
@@ -1493,22 +1651,31 @@ void deviceHealthTask(void *param) {
 
     if (!skipDuplicate && host[0] != '\0') {
       uint16_t latencyMs = 0;
-      IPAddress primaryIp(0, 0, 0, 0);
-      primaryIp.fromString(host);
+      bool ok = false;
 
-      bool ok = probeSingleHost(host, port, cachedIp, latencyMs);
+      if (isWol) {
+        ok = probeIcmpHost(host, latencyMs);
+        // 1-retry confirmation if an online PC misses a single packet
+        if (!ok && wasOnline && WiFi.status() == WL_CONNECTED) {
+          vTaskDelay(pdMS_TO_TICKS(250));
+          ok = probeIcmpHost(host, latencyMs);
+        }
+      } else {
+        IPAddress primaryIp(0, 0, 0, 0);
+        primaryIp.fromString(host);
 
-      // Immediate 1-retry confirmation if an online device misses a single packet
-      if (!ok && wasOnline && WiFi.status() == WL_CONNECTED) {
-        vTaskDelay(pdMS_TO_TICKS(200));
         ok = probeSingleHost(host, port, cachedIp, latencyMs);
-      }
 
-      // Check fallback altHost (.local) if it just went offline or every 5th offline pass
-      if (!ok && altHost[0] != '\0' && (wasOnline || (prevFailCount % 5 == 0))) {
-        IPAddress altIp(0, 0, 0, 0);
-        ok = probeSingleHost(altHost, port, altIp, latencyMs, primaryIp);
-        if (ok && (uint32_t)altIp != 0) cachedIp = altIp;
+        if (!ok && wasOnline && WiFi.status() == WL_CONNECTED) {
+          vTaskDelay(pdMS_TO_TICKS(200));
+          ok = probeSingleHost(host, port, cachedIp, latencyMs);
+        }
+
+        if (!ok && altHost[0] != '\0' && (wasOnline || (prevFailCount % 5 == 0))) {
+          IPAddress altIp(0, 0, 0, 0);
+          ok = probeSingleHost(altHost, port, altIp, latencyMs, primaryIp);
+          if (ok && (uint32_t)altIp != 0) cachedIp = altIp;
+        }
       }
 
       // Commit probe result back under mutex
@@ -1516,7 +1683,7 @@ void deviceHealthTask(void *param) {
         uint8_t onCnt = 0, offCnt = 0;
         for (uint16_t i = 0; i < trackedDeviceCount; i++) {
           TrackedDevice &t = trackedDevices[i];
-          if (t.port == port && strcmp(t.host, host) == 0) {
+          if (t.isWol == isWol && t.port == port && strcmp(t.host, host) == 0) {
             t.checked = true;
             t.cachedIp = cachedIp;
             t.latencyMs = ok ? latencyMs : 0;
@@ -1749,19 +1916,19 @@ void serviceOledDisplay() {
 
     // Blinking badge for OFF count (inverts white/black every 500ms when offCnt > 0)
     if (offCnt > 0 && offBlinkInvert) {
-      display.fillRoundRect(48, 48, 48, 13, 2, SSD1306_WHITE);
+      display.fillRoundRect(48, 48, 44, 13, 2, SSD1306_WHITE);
       display.setTextColor(SSD1306_BLACK);
     } else {
-      display.drawRoundRect(48, 48, 48, 13, 2, SSD1306_WHITE);
+      display.drawRoundRect(48, 48, 44, 13, 2, SSD1306_WHITE);
       display.setTextColor(SSD1306_WHITE);
     }
     display.setCursor(52, 51);
-    display.printf("OFF:%u", offCnt);
+    display.printf("OF:%u", offCnt);
 
     // Total count on the right
     display.setTextColor(SSD1306_WHITE);
-    display.drawRoundRect(100, 48, 28, 13, 2, SSD1306_WHITE);
-    display.setCursor(104, 51);
+    display.drawRoundRect(96, 48, 32, 13, 2, SSD1306_WHITE);
+    display.setCursor(100, 51);
     display.printf("%u", totCnt);
   }
 
@@ -2785,7 +2952,7 @@ void finalizeStreamUpload(AsyncWebServerRequest *req) {
       ok = false;
       errCode = 500;
       errMsg = "Atomic file commit failed";
-    } else if (isConfig) {
+    } else if (isConfig || strcmp(finalPath, WOL_PATH) == 0) {
       deviceListReloadPending = true;
       if (deviceHealthTaskHandle) xTaskNotifyGive(deviceHealthTaskHandle);
     }
@@ -3208,6 +3375,7 @@ static void onWolPingSuccess(esp_ping_handle_t hdl, void *args) {
   esp_ping_get_profile(hdl, ESP_PING_PROF_TIMEGAP, &elapsed, sizeof(elapsed));
   wolPingMs = (elapsed == 0) ? 1 : elapsed;
   wolPingOnline = true;
+  esp_ping_stop(hdl);
 }
 
 static void onWolPingEnd(esp_ping_handle_t hdl, void *args) {
@@ -3231,7 +3399,7 @@ void serviceWolPing() {
 
   // 1. Finish active ping session as soon as it succeeds, completes, or times out
   if (wolPingActiveSlot >= 0) {
-    bool timedOut = (now - wolPingStartedMs >= 3500UL);
+    bool timedOut = (now - wolPingStartedMs >= 4500UL);
     if (!wolPingFinished && !wolPingOnline && !timedOut) return;
 
     if (wolPingHandle) {
@@ -3255,6 +3423,7 @@ void serviceWolPing() {
                   doneIp,
                   wolPingOnline ? "ONLINE" : "OFFLINE",
                   (unsigned long)wolPingMs);
+    updateTrackedWolStatus(doneIp, (bool)wolPingOnline, (uint16_t)wolPingMs);
 
     wolPingActiveSlot = -1;
     return;
@@ -3307,8 +3476,8 @@ void serviceWolPing() {
   esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
   cfg.target_addr = targetAddr;
   cfg.count = 3;
-  cfg.interval_ms = 150;
-  cfg.timeout_ms = 600;
+  cfg.interval_ms = 250;
+  cfg.timeout_ms = 800;
   cfg.task_stack_size = 3072;
 
   esp_ping_callbacks_t cbs = {};
@@ -4194,6 +4363,7 @@ void setupWebServer() {
         xSemaphoreGive(fsMutex);
       }
       deviceListReloadPending = true;
+      if (deviceHealthTaskHandle) xTaskNotifyGive(deviceHealthTaskHandle);
       notifyStorage();
       Serial.println("[RESET] Data reset complete (/design.json removed)");
       req->send(200, "application/json", "{\"ok\":true,\"mode\":\"data\"}");

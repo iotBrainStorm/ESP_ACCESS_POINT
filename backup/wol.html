@@ -1267,7 +1267,7 @@
               type="number"
               id="wolPingRetries"
               class="input input-mono"
-              value="5"
+              value="10"
               min="0"
               max="30"
             />
@@ -1617,7 +1617,7 @@
         t._timer = setTimeout(() => {
           t.classList.remove("show");
           bg.classList.remove("show");
-        }, 2200);
+        }, 1000);
       }
 
       function syncModalScrollLock() {
@@ -1799,6 +1799,49 @@
       /* ============================================================================
          5. INITIALIZATION
          ============================================================================ */
+      let wolStatusPollTimer = null;
+
+      async function syncWolStatusesFromHub() {
+        if (isOfflinePreview || document.hidden) return;
+        try {
+          const res = await fetch("/api/devices/status", { cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          const map = data && data.devices ? data.devices : {};
+          let changed = false;
+
+          wolData.devices.forEach((dev) => {
+            if (!dev.targetIp) return;
+            const info = map[dev.id];
+            if (!info || !info.s) return;
+            const rt = getRuntime(dev.id);
+            if (rt.status === "waking") {
+              if (info.s === "online") {
+                rt.status = "online";
+                rt.ms = info.ms > 0 ? info.ms : 1;
+                rt.pct = 100;
+                rt.text = `Online (${rt.ms}ms)`;
+                if (wakeAbortMap.has(dev.id)) {
+                  wakeAbortMap.get(dev.id).abort();
+                  wakeAbortMap.delete(dev.id);
+                }
+                changed = true;
+              }
+              return;
+            }
+            const nextStatus = info.s === "checking" ? rt.status : info.s;
+            const nextMs = info.ms > 0 ? info.ms : null;
+            if (rt.status !== nextStatus || rt.ms !== nextMs) {
+              rt.status = nextStatus;
+              rt.ms = nextMs;
+              if (nextStatus === "online") rt.text = "";
+              changed = true;
+            }
+          });
+          if (changed) renderWolList();
+        } catch (_) {}
+      }
+
       async function init() {
         try {
           const cached = localStorage.getItem(WOL_STORAGE_KEY);
@@ -1835,7 +1878,11 @@
           ? "Preview Mode"
           : "Synced";
 
-        if (wolData.devices.some((d) => d.targetIp)) {
+        if (!isOfflinePreview) {
+          await syncWolStatusesFromHub();
+          clearInterval(wolStatusPollTimer);
+          wolStatusPollTimer = setInterval(syncWolStatusesFromHub, 3000);
+        } else if (wolData.devices.some((d) => d.targetIp)) {
           pingAllDevices(true);
         }
       }
@@ -2074,7 +2121,8 @@
         document.getElementById("wolTargetIp").value = dev?.targetIp || "";
         document.getElementById("wolRepeat").value = dev?.repeat ?? 3;
         document.getElementById("wolDelay").value = dev?.delayMs ?? 75;
-        document.getElementById("wolPingRetries").value = dev?.pingRetries ?? 5;
+        document.getElementById("wolPingRetries").value =
+          dev?.pingRetries ?? 10;
         document.getElementById("wolConfirmWake").checked = !!dev?.confirmWake;
         document.getElementById("wolNote").value = dev?.note || "";
         document.getElementById("wolShowFav").checked = !!dev?.showInFavorites;
@@ -2439,36 +2487,56 @@
 
           if (dev.targetIp && dev.pingRetries > 0) {
             let cameOnline = false;
-            for (let attempt = 1; attempt <= dev.pingRetries; attempt++) {
-              if (ctrl.signal.aborted) break;
+            const totalAttempts = Math.max(dev.pingRetries, 6);
+
+            rt.pct = 20;
+            rt.text = `Waking PC, waiting for ${dev.targetIp}...`;
+            renderWolList();
+            await sleepMs(2500);
+
+            for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+              if (ctrl.signal.aborted || rt.status === "online") {
+                if (rt.status === "online") cameOnline = true;
+                break;
+              }
+
               rt.pct = Math.min(
                 95,
-                20 + Math.round((attempt / dev.pingRetries) * 75),
+                20 + Math.round((attempt / totalAttempts) * 75),
               );
-              rt.text = `Pinging ${dev.targetIp} (${attempt}/${dev.pingRetries})...`;
+              rt.text = `Pinging ${dev.targetIp} (${attempt}/${totalAttempts})...`;
               renderWolList();
 
-              await sleepMs(2800);
-              if (ctrl.signal.aborted) break;
+              try {
+                const pingRes = await pingIpAddress(dev.targetIp, ctrl.signal);
+                if (pingRes.online) {
+                  cameOnline = true;
+                  rt.status = "online";
+                  rt.ms = pingRes.ms ?? 1;
+                  rt.pct = 100;
+                  rt.text = `Online (${rt.ms}ms)`;
+                  addLog(`${dev.name} online (${rt.ms}ms)`, "ok");
+                  break;
+                }
+              } catch (pingErr) {
+                if (pingErr.name === "AbortError") break;
+                // Keep retrying on transient fetch hiccups
+              }
 
-              const pingRes = await pingIpAddress(dev.targetIp, ctrl.signal);
-              if (pingRes.online) {
-                cameOnline = true;
-                rt.status = "online";
-                rt.ms = pingRes.ms;
-                rt.pct = 100;
-                rt.text = `Online (${pingRes.ms ?? 1}ms)`;
-                addLog(`${dev.name} online (${pingRes.ms ?? 1}ms)`, "ok");
-                // showToast(`${dev.name} is Online!`);
-                break;
+              if (attempt < totalAttempts && !ctrl.signal.aborted) {
+                await sleepMs(2800);
               }
             }
 
             if (!cameOnline && !ctrl.signal.aborted) {
-              rt.status = "offline";
-              rt.pct = 0;
-              rt.text = `No ping reply`;
-              addLog(`${dev.name}: no ping reply`, "warn");
+              wakeAbortMap.delete(id);
+              await syncWolStatusesFromHub();
+              if (rt.status !== "online") {
+                rt.status = "offline";
+                rt.pct = 0;
+                rt.text = `No ping reply`;
+                addLog(`${dev.name}: no ping reply`, "warn");
+              }
             }
           } else {
             rt.status = "unknown";
@@ -2617,6 +2685,7 @@
       window.addEventListener("pagehide", () => {
         wakeAbortMap.forEach((ctrl) => ctrl.abort());
         wakeAbortMap.clear();
+        clearInterval(wolStatusPollTimer);
       });
 
       init();
