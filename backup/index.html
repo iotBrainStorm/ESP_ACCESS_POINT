@@ -355,6 +355,280 @@
         white-space: nowrap;
       }
 
+      .status-pill.clickable {
+        cursor: pointer;
+        user-select: none;
+        transition:
+          border-color 0.15s ease,
+          background 0.15s ease;
+      }
+      .status-pill.clickable:hover {
+        border-color: var(--accent);
+        background: var(--card-hover);
+      }
+      .status-pill.clickable.has-offline {
+        border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+      }
+
+      /* Offline Devices Trace Modal */
+      #offlineDevicesModal {
+        align-items: center;
+        justify-content: center;
+        padding: 14px;
+      }
+      #offlineDevicesModal .modal {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        max-width: 500px;
+        max-height: 82vh;
+        max-height: 82dvh;
+        padding: 0;
+        overflow: hidden;
+        border-radius: 16px;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+      }
+      #offlineDevicesModal .modal-head {
+        margin-bottom: 0;
+        padding: 14px 16px;
+        gap: 10px;
+        flex-shrink: 0;
+        background: var(--bg-elev);
+      }
+      .offline-head-info {
+        min-width: 0;
+        flex: 1;
+      }
+      .offline-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .offline-title-row h3 {
+        margin: 0;
+        font-size: 0.98rem;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+      .offline-count-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 22px;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: rgba(239, 68, 68, 0.16);
+        color: var(--err);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+      }
+      .offline-count-badge.is-zero {
+        background: rgba(34, 197, 94, 0.14);
+        color: var(--ok);
+        border-color: rgba(34, 197, 94, 0.32);
+      }
+      .offline-head-sub {
+        font-size: 0.73rem;
+        color: var(--text-muted);
+        margin-top: 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .offline-head-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .offline-icon-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+      }
+      .offline-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+        -webkit-overflow-scrolling: touch;
+        padding: 12px 14px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .offline-item {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--off-accent, var(--err));
+        border-radius: 12px;
+        padding: 11px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      .offline-item-top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .offline-dev-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: color-mix(
+          in srgb,
+          var(--off-accent, var(--err)) 15%,
+          transparent
+        );
+        color: var(--off-accent, var(--err));
+      }
+      .offline-item-info {
+        min-width: 0;
+        flex: 1;
+      }
+      .offline-name-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .offline-name-left {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
+      }
+      .offline-item-info .dev-name {
+        font-size: 0.9rem;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .offline-group-pill {
+        flex-shrink: 0;
+        max-width: 115px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.67rem;
+        padding: 2px 7px;
+        border-radius: 999px;
+        color: var(--text-muted);
+        background: var(--bg);
+        border: 1px solid var(--border);
+      }
+      .offline-item-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
+      }
+      .offline-addrs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        flex: 1 1 170px;
+        min-width: 0;
+      }
+      .offline-addr-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        max-width: 100%;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.72rem;
+        color: var(--text);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        padding: 4px 8px;
+        border-radius: 7px;
+        cursor: copy;
+        transition: 0.15s;
+        overflow: hidden;
+      }
+      .offline-addr-pill:hover,
+      .offline-addr-pill:active {
+        border-color: var(--accent);
+      }
+      .offline-addr-lbl {
+        color: var(--text-muted);
+        font-weight: 700;
+        font-size: 0.64rem;
+        flex-shrink: 0;
+      }
+      .offline-addr-val {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .offline-item-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: auto;
+        flex-shrink: 0;
+      }
+      .offline-item-actions .mini-btn {
+        min-height: 28px;
+        padding: 4px 11px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      @media (max-width: 640px) {
+        #offlineDevicesModal {
+          padding: 12px;
+        }
+        #offlineDevicesModal .modal {
+          max-height: 80dvh;
+        }
+        #offlineDevicesModal .modal-head {
+          padding: 12px 14px;
+        }
+        .offline-title-row h3 {
+          font-size: 0.94rem;
+        }
+        .offline-list {
+          padding: 10px 12px 12px;
+          gap: 8px;
+        }
+        .offline-item {
+          padding: 10px 11px;
+          gap: 8px;
+        }
+        .offline-dev-icon {
+          width: 34px;
+          height: 34px;
+        }
+        .offline-group-pill {
+          max-width: 96px;
+        }
+        .offline-addr-pill {
+          padding: 5px 8px;
+          font-size: 0.71rem;
+        }
+        .offline-item-actions .mini-btn {
+          min-height: 30px;
+          padding: 4px 12px;
+          font-size: 0.74rem;
+        }
+      }
+
       .dot {
         display: inline-block;
         vertical-align: middle;
@@ -2359,7 +2633,12 @@
             <h1 id="hubTitle">ACCESS POINT</h1>
             <div class="brand-sub">
               <span id="hubSubtitle">ESP32 Central Gateway</span>
-              <span class="status-pill">
+              <span
+                class="status-pill clickable"
+                id="deviceStatusPill"
+                title="Click to trace offline devices"
+                onclick="openOfflineDevicesModal()"
+              >
                 <span class="dot checking" id="summaryDot"></span>
                 <span id="onlineCounter">0 / 0</span>
               </span>
@@ -2650,6 +2929,75 @@
           </button>
         </div>
         <div class="bldg-list" id="mapBuildingList"></div>
+      </div>
+    </div>
+
+    <!-- Offline Devices Modal -->
+    <div
+      class="modal-backdrop"
+      id="offlineDevicesModal"
+      onclick="if (event.target === this) closeOfflineDevicesModal();"
+    >
+      <div class="modal">
+        <div class="modal-head">
+          <div class="offline-head-info">
+            <div class="offline-title-row">
+              <h3>Offline Devices</h3>
+              <span class="offline-count-badge is-zero" id="offlineModalCount"
+                >0</span
+              >
+            </div>
+            <div class="offline-head-sub" id="offlineModalSub">
+              Tap address to copy
+            </div>
+          </div>
+          <div class="offline-head-actions">
+            <button
+              type="button"
+              class="icon-btn offline-icon-btn"
+              id="offlineRefreshBtn"
+              onclick="pingAllDevices()"
+              title="Refresh device status"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="icon-btn offline-icon-btn"
+              onclick="closeOfflineDevicesModal()"
+              title="Close"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="offline-list" id="offlineDevicesList"></div>
       </div>
     </div>
 
@@ -4662,7 +5010,9 @@
 
       async function pingAllDevices() {
         const btn = document.getElementById("refreshBtn");
-        btn.classList.add("spinning");
+        const modalBtn = document.getElementById("offlineRefreshBtn");
+        btn?.classList.add("spinning");
+        modalBtn?.classList.add("spinning");
         try {
           if (isOfflinePreview) {
             const queue = [...config.devices];
@@ -4686,7 +5036,8 @@
             await syncDeviceStatuses(false);
           }
         } finally {
-          btn.classList.remove("spinning");
+          btn?.classList.remove("spinning");
+          modalBtn?.classList.remove("spinning");
         }
       }
 
@@ -4704,6 +5055,25 @@
 
         document.getElementById("onlineCounter").textContent =
           `${online} / ${total}`;
+
+        const offlineCount =
+          config.devices.filter((d) => deviceStatus[d.id] === "offline")
+            .length +
+          trackedWols.filter((d) => wolStatus[d.id] === "offline").length;
+
+        const statusPillEl = document.getElementById("deviceStatusPill");
+        if (statusPillEl) {
+          statusPillEl.classList.toggle("has-offline", offlineCount > 0);
+          statusPillEl.title =
+            offlineCount > 0
+              ? `${offlineCount} offline device(s) — click to trace`
+              : "All devices online — click to view";
+        }
+
+        const offlineModalEl = document.getElementById("offlineDevicesModal");
+        if (offlineModalEl && offlineModalEl.classList.contains("open")) {
+          renderOfflineDevicesModal();
+        }
 
         const summaryDot = document.getElementById("summaryDot");
         if (checking) {
@@ -5586,6 +5956,174 @@
         syncModalScrollLock();
       }
 
+      function openOfflineDevicesModal() {
+        renderOfflineDevicesModal();
+        document.getElementById("offlineDevicesModal").classList.add("open");
+        syncModalScrollLock();
+      }
+
+      function closeOfflineDevicesModal() {
+        document
+          .getElementById("offlineDevicesModal")
+          ?.classList.remove("open");
+        syncModalScrollLock();
+      }
+
+      function renderOfflineDevicesModal() {
+        const countEl = document.getElementById("offlineModalCount");
+        const subEl = document.getElementById("offlineModalSub");
+        const bodyEl = document.getElementById("offlineDevicesList");
+        if (!bodyEl || !config) return;
+
+        const offlineDevs = (config.devices || []).filter(
+          (d) => deviceStatus[d.id] === "offline",
+        );
+        const offlineWols = (wolDevices || []).filter(
+          (w) => w.targetIp && wolStatus[w.id] === "offline",
+        );
+        const totalOffline = offlineDevs.length + offlineWols.length;
+
+        const checkingCount =
+          (config.devices || []).filter(
+            (d) => !deviceStatus[d.id] || deviceStatus[d.id] === "checking",
+          ).length +
+          (wolDevices || []).filter(
+            (w) =>
+              w.targetIp &&
+              (!wolStatus[w.id] || wolStatus[w.id] === "checking"),
+          ).length;
+
+        if (countEl) {
+          countEl.textContent = totalOffline;
+          countEl.classList.toggle("is-zero", totalOffline === 0);
+        }
+
+        subEl.textContent =
+          checkingCount > 0
+            ? `${checkingCount} device${checkingCount > 1 ? "s" : ""} still checking...`
+            : totalOffline > 0
+              ? "Tap any IP, DNS, or MAC to copy"
+              : "All tracked devices are reachable";
+
+        if (!totalOffline) {
+          bodyEl.innerHTML = `
+            <div class="empty" style="padding:28px 14px">
+              <div style="display:inline-flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--ok);font-weight:700;font-size:0.92rem">
+                <span class="dot online"></span>
+                ${checkingCount > 0 ? "Checking Devices..." : "All Devices Online"}
+              </div>
+              <p style="font-size:0.8rem">
+                ${checkingCount > 0 ? "Waiting for probe results from ESP32..." : "No offline devices detected right now."}
+              </p>
+            </div>
+          `;
+          return;
+        }
+
+        const devRows = offlineDevs
+          .map((dev) => {
+            const idSafe = escapeHtml(dev.id);
+            const grpName = getGroupName(dev);
+            const ipClean = cleanHostInput(dev.ip);
+            const mdnsClean = cleanHostInput(dev.mdns);
+            const portTxt =
+              dev.port && Number(dev.port) !== 80 ? `:${dev.port}` : "";
+            const colorSafe = escapeHtml(dev.color || "var(--err)");
+
+            return `
+              <div class="offline-item" style="--off-accent:${colorSafe}">
+                <div class="offline-item-top">
+                  <div class="offline-dev-icon">
+                    ${svgIcon(dev.icon || "chip", 18)}
+                  </div>
+                  <div class="offline-item-info">
+                    <div class="offline-name-row">
+                      <div class="offline-name-left">
+                        <span class="dot offline"></span>
+                        <span class="dev-name">${escapeHtml(dev.name)}</span>
+                      </div>
+                      <span class="offline-group-pill">${escapeHtml(grpName)}</span>
+                    </div>
+                    ${dev.note ? `<div class="dev-meta">${escapeHtml(dev.note)}</div>` : ""}
+                  </div>
+                </div>
+                <div class="offline-item-bottom">
+                  <div class="offline-addrs">
+                    ${
+                      ipClean
+                        ? `<span class="offline-addr-pill" title="Tap to copy IP" onclick="copyAddress(event, '${escapeHtml(ipClean + portTxt)}')">
+                            <span class="offline-addr-lbl">IP</span>
+                            <span class="offline-addr-val">${escapeHtml(ipClean + portTxt)}</span>
+                          </span>`
+                        : ""
+                    }
+                    ${
+                      mdnsClean
+                        ? `<span class="offline-addr-pill" title="Tap to copy mDNS" onclick="copyAddress(event, '${escapeHtml(mdnsClean + portTxt)}')">
+                            <span class="offline-addr-lbl">DNS</span>
+                            <span class="offline-addr-val">${escapeHtml(mdnsClean + portTxt)}</span>
+                          </span>`
+                        : ""
+                    }
+                  </div>
+                  <div class="offline-item-actions">
+                    <button type="button" class="mini-btn" onclick="openDeviceById('${idSafe}', null, event)">
+                      Open
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        const wolRows = offlineWols
+          .map((dev) => {
+            const idSafe = escapeHtml(dev.id);
+            const grpName = getGroupName(dev);
+            const colorSafe = escapeHtml(dev.color || "var(--err)");
+
+            return `
+              <div class="offline-item" style="--off-accent:${colorSafe}">
+                <div class="offline-item-top">
+                  <div class="offline-dev-icon">
+                    ${svgIcon(dev.icon || "pc", 18)}
+                  </div>
+                  <div class="offline-item-info">
+                    <div class="offline-name-row">
+                      <div class="offline-name-left">
+                        <span class="dot offline"></span>
+                        <span class="dev-name">${escapeHtml(dev.name)}</span>
+                      </div>
+                      <span class="offline-group-pill">WOL &bull; ${escapeHtml(grpName)}</span>
+                    </div>
+                    ${dev.note ? `<div class="dev-meta">${escapeHtml(dev.note)}</div>` : ""}
+                  </div>
+                </div>
+                <div class="offline-item-bottom">
+                  <div class="offline-addrs">
+                    <span class="offline-addr-pill" title="Tap to copy IP" onclick="copyAddress(event, '${escapeHtml(dev.targetIp)}')">
+                      <span class="offline-addr-lbl">IP</span>
+                      <span class="offline-addr-val">${escapeHtml(dev.targetIp)}</span>
+                    </span>
+                    <span class="offline-addr-pill" title="Tap to copy MAC" onclick="copyAddress(event, '${escapeHtml(dev.mac)}')">
+                      <span class="offline-addr-lbl">MAC</span>
+                      <span class="offline-addr-val">${escapeHtml(dev.mac)}</span>
+                    </span>
+                  </div>
+                  <div class="offline-item-actions">
+                    <button type="button" class="mini-btn" onclick="pingSingleWol('${idSafe}', event)">Ping</button>
+                    <button type="button" class="mini-btn" style="border-color:var(--ok);color:var(--ok)" onclick="wakeWolDevice('${idSafe}', event)">Wake</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        bodyEl.innerHTML = devRows + wolRows;
+      }
+
       function renderShortcuts() {
         const sec = document.getElementById("shortcutSection");
         const grid = document.getElementById("shortcutGrid");
@@ -5985,6 +6523,7 @@
           document.getElementById("searchWrap")?.classList.add("expanded");
           searchInput.focus();
         } else if (e.key === "Escape") {
+          closeOfflineDevicesModal();
           closeMapBuildingModal();
           closeFavCardModal();
           closeAuthModal();
